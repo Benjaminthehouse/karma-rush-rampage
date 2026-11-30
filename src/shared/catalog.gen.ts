@@ -46,6 +46,7 @@ import slashs from './games/slashs';
 import sortbynew from './games/sortbynew';
 import sortbytop from './games/sortbytop';
 import stonks from './games/stonks';
+import tinypiano from './games/tinypiano';
 import tothemoon from './games/tothemoon';
 import upvote from './games/upvote';
 import voidcanvas from './games/voidcanvas';
@@ -99,6 +100,7 @@ export const CATALOG: GameMeta[] = [
   sortbynew,
   sortbytop,
   stonks,
+  tinypiano,
   tothemoon,
   upvote,
   voidcanvas,

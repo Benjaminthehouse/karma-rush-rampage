@@ -49,6 +49,7 @@ export const HIT_VOICE: Record<string, HitVoice> = {
   sortbynew: 'bell', // the bakery bell
   sortbytop: 'vote',
   stonks: 'coin',
+  tinypiano: 'piano', // each key is its own note
   tothemoon: 'sizzle', // thruster bursts; a landing rings (HIT_GOOD)
   upvote: 'vote',
   voidcanvas: 'water', // paint splashed on
@@ -70,4 +71,4 @@ export const ON_THE_BEAT = new Set(['cakeday']);
  * streak. Their music drops to soft drums and the hit jingle is left out, so the notes are
  * what is heard.
  */
-export const FIXED_NOTES = new Set(['commentchain']);
+export const FIXED_NOTES = new Set(['commentchain', 'tinypiano']);

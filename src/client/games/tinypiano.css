@@ -1,0 +1,39 @@
+/* Tiny Piano: the sheet music up top, the cat at a toy piano, the tally at the bottom. */
+.g-tinypiano { justify-content: space-between !important; gap: 0.4em !important; padding: 0.7em 0.8em 0.6em !important; color: #0b1020; }
+
+/* The sheet: cream paper with three lines, one per key. Notes sit on their key's line. */
+.g-tinypiano .sheet { position: relative; flex: none; align-self: stretch; height: 9em; background:
+    linear-gradient(#c4cbe4 0 0) 0 30% / 100% 0.14em no-repeat,
+    linear-gradient(#c4cbe4 0 0) 0 54% / 100% 0.14em no-repeat,
+    linear-gradient(#c4cbe4 0 0) 0 78% / 100% 0.14em no-repeat, #fff8e6;
+  box-shadow: 0 0 0 0.2em #0b1020, 0.3em 0.5em 0 0 #0b102066; }
+.g-tinypiano .notes { position: absolute; inset: 0 0.5em; }
+/* A note sits on its line by its head, which is the bottom of the sprite (2.7em tall, 2em wide). */
+.g-tinypiano .note { position: absolute; margin: -2.15em 0 0 -0.8em; }
+.g-tinypiano .note .px { display: block; }
+.g-tinypiano .note.done { opacity: 0.28; filter: grayscale(1); }
+.g-tinypiano .note.now { animation: g-tinypiano-bob 0.28s steps(2) infinite alternate; }
+/* The gold bar under the note to play next. */
+.g-tinypiano .note.now::after { content: ''; position: absolute; left: 50%; bottom: -0.5em; width: 1.6em; height: 0.27em; margin-left: -1.05em; background: #ffcf3f; box-shadow: 0 0 0 0.12em #0b1020; }
+@keyframes g-tinypiano-bob { to { transform: translateY(-0.24em); } }
+
+/* The cat sits behind the piano, chin on the lid. */
+.g-tinypiano .player { flex: 1 1 auto; align-self: stretch; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.g-tinypiano .piano { position: relative; z-index: 1; display: flex; gap: 0.4em; width: min(100%, 19em); margin-top: -0.9em; padding: 1em 0.7em 0.6em; background: #ff7ac8; box-shadow: 0 0 0 0.22em #0b1020, inset 0 0.4em 0 0 #ffc4e6, inset 0 -0.45em 0 0 #c23d8e, 0.3em 0.5em 0 0 #0b102066; }
+/* A key is its button's colour, with the note's name on it. */
+.g-tinypiano .key { flex: 1; height: 4.2em; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 0.7em; background: var(--c); box-shadow: 0 0 0 0.2em #0b1020, inset 0 0.35em 0 0 #ffffff66, inset 0 -0.55em 0 0 #0b102055; }
+.g-tinypiano .key b { font-weight: inherit; font-size: 1.5em; line-height: 1; color: #0b1020; }
+.g-tinypiano .key.down { animation: g-tinypiano-down 0.12s steps(2); }
+@keyframes g-tinypiano-down { 50% { transform: translateY(0.35em); filter: brightness(1.25); } }
+
+.g-tinypiano .tally { flex: none; align-self: center; padding: 0.1em 0.7em 0.15em; background: #0b1020; color: #fff0a8; font-size: 0.95em; white-space: nowrap; box-shadow: 0 0 0 0.15em #ffcf3f, 0 0 0 0.3em #0b1020; }
+/* Short stages: a shorter sheet and shorter keys. */
+@container (max-height: 520px) {
+  .g-tinypiano .sheet { height: 8em; }
+  .g-tinypiano .key { height: 2.9em; }
+  .g-tinypiano .player .actor { font-size: 0.8em; }
+}
+/* Tall stages (a phone held upright): long keys. */
+@container (min-height: 600px) {
+  .g-tinypiano .key { height: 6.6em; }
+}

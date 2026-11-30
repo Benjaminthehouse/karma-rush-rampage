@@ -1,6 +1,6 @@
 # Art brief: how to commission the game art
 
-This is the working brief for redrawing the 51 mini-games. It has the rules that apply to
+This is the working brief for redrawing the 52 mini-games. It has the rules that apply to
 every picture, the pieces that are shared by many games (draw these first), and a
 breakdown per game. Three games are written out as the pattern; the rest follow once
 this format has been tried.

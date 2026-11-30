@@ -46,6 +46,7 @@ import { create as slashs } from './slashs';
 import { create as sortbynew } from './sortbynew';
 import { create as sortbytop } from './sortbytop';
 import { create as stonks } from './stonks';
+import { create as tinypiano } from './tinypiano';
 import { create as tothemoon } from './tothemoon';
 import { create as upvote } from './upvote';
 import { create as voidcanvas } from './voidcanvas';
@@ -99,6 +100,7 @@ export const GAMES: Record<string, GameFactory> = {
   sortbynew,
   sortbytop,
   stonks,
+  tinypiano,
   tothemoon,
   upvote,
   voidcanvas,

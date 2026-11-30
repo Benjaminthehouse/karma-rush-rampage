@@ -253,7 +253,7 @@ const NAMED: Record<string, (k: number) => void> = {
  */
 export type HitVoice =
   | 'blip' | 'vote' | 'coin' | 'water' | 'key' | 'stamp' | 'pop' | 'bell'
-  | 'zap' | 'pluck' | 'swipe' | 'step' | 'sizzle' | 'snap' | 'horn' | 'drum' | 'simon';
+  | 'zap' | 'pluck' | 'swipe' | 'step' | 'sizzle' | 'snap' | 'horn' | 'drum' | 'simon' | 'piano';
 
 const HIT: Record<HitVoice, (k: number) => void> = {
   // A game-console blip: the default, and anything robotic.
@@ -307,6 +307,14 @@ const HIT: Record<HitVoice, (k: number) => void> = {
     tone({ f, dur: 0.3, type: 'triangle', vol: 0.2, attack: 0.003 });
     tone({ f, dur: 0.24, type: 'square', vol: 0.07, attack: 0.003 });
     tone({ f: f * 2, dur: 0.16, type: 'sine', vol: 0.05, attack: 0.003 });
+  },
+  // A toy piano key: a soft hammer, then a bright note that rings on.
+  piano(k) {
+    const f = 261.63 * k;
+    noise({ dur: 0.015, vol: 0.05, f: 2600, attack: 0.001 });
+    tone({ f, dur: 0.42, type: 'triangle', vol: 0.24, attack: 0.002 });
+    tone({ f: f * 2, dur: 0.2, type: 'sine', vol: 0.09, attack: 0.002 });
+    tone({ f: f * 3, dur: 0.09, type: 'sine', vol: 0.04, attack: 0.002 });
   },
   // A snare drum: playing along to the beat. The crack stays put; only the shell tunes up.
   drum(k) {
@@ -490,7 +498,8 @@ export const sfx = {
    */
   note(b: number, voice: HitVoice = 'simon') {
     level = 1.5;
-    HIT[voice](semis([0, 5, 12][b] ?? 0));
+    // The piano's keys are do, mi and so: any order of them sounds like a tune.
+    HIT[voice](semis((voice === 'piano' ? [0, 4, 7] : [0, 5, 12])[b] ?? 0));
     level = 1;
   },
   tap(b: number, combo: number, voice: HitVoice = 'blip') {
