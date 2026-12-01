@@ -70,7 +70,15 @@ export type TeamScore = { score: number; runs: number };
 /** Result of one of the result card's community actions. */
 export type SocialResponse = { ok: boolean; message: string };
 
-export type SubmitRequest = { rounds: number[] };
+export type SubmitRequest = {
+  rounds: number[];
+  /**
+   * The day whose five were played (`InitResponse.day`). On the always-on post a run handed in
+   * after 00:00 UTC is filed under it when it is today or yesterday; without it the server
+   * works the day out.
+   */
+  day?: string;
+};
 export type SubmitResponse = {
   saved: boolean;
   total: number;
@@ -86,8 +94,11 @@ export type SubmitResponse = {
 /** Sent when the countdown of a daily run begins. */
 export type StartResponse = { attempt: number };
 
-/** Posting the score as a comment: `taunt` picks one of the sign-off lines in `TAUNTS`. */
-export type ShareRequest = { taunt?: number };
+/**
+ * Posting the score as a comment: `taunt` picks one of the sign-off lines in `TAUNTS`; `day` is
+ * the day of the run being posted, as in `SubmitRequest`.
+ */
+export type ShareRequest = { taunt?: number; day?: string };
 
 export type PartyPlayer = {
   name: string;

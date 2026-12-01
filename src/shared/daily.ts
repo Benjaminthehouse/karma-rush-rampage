@@ -32,6 +32,8 @@ const MAX_PER_KIND = 2;
 const FROM_PACK = 2;
 /** Timing games are dealt in slots 1 to 3 only: slot 5 is the hardest level, and their windows are untested by hand. */
 const LAST_TIMING_SLOT = 2;
+/** How many placings the thorough look at a day may try before it settles for the best it has found. */
+const SEARCH_BUDGET = 200_000;
 
 /** The pool in the order a seed deals it, with the generator that dealt it. */
 function dealt(seed: string, pool: GameId[]) {
@@ -80,11 +82,15 @@ const dayAfter = (day: string, n: number) => {
  *
  *  - never given up: one game per family, no `NEVER_TOGETHER` pair, timing games in slots
  *    1 to 3 only, and at most two games from the pack of the day's host;
- *  - given up one after the other, in this order, only when a slot cannot be filled
- *    otherwise: two games from the pack; nothing shown in the last two days (or due on a
+ *  - given up one after the other, in this order, only when the pool has no line-up that
+ *    keeps them: two games from the pack; nothing shown in the last two days (or due on a
  *    hand-picked day in the next two); at most two of a kind and never back to back.
  *
- * A pool too small for the first set of rules comes back with fewer than five games.
+ * A quick pass deals the day slot by slot. With the real pool that is the end of it. If the
+ * quick pass had to give up more than the pack, or could not fill a slot, every line-up the
+ * first set of rules allows is looked at, and the one that gives up least is dealt.
+ *
+ * Only a pool with no five games that fit the first set of rules comes back with fewer than five.
  */
 export function dayDraw(seed: string, pool: GameId[], opts: LineupOpts): DayDraw {
   const { order, rng } = dealt(seed, pool);
@@ -108,7 +114,10 @@ export function dayDraw(seed: string, pool: GameId[], opts: LineupOpts): DayDraw
     table.slice(0, ROUNDS).forEach((entry, at) => {
       slots[at] = [entry].flat().find((id) => order.includes(id) && !slots.includes(id));
     });
-  } else {
+  }
+  /** What is settled before any slot is drawn: the hand-picked games, or nothing. */
+  const settled = [...slots];
+  if (!table) {
     // The day's flavour first: two games from the host's pack that can share a day.
     const picks: GameId[] = [];
     for (const id of order) {
@@ -146,7 +155,49 @@ export function dayDraw(seed: string, pool: GameId[], opts: LineupOpts): DayDraw
     slots[at] = id;
   }
   out.ids = slots.filter((id): id is GameId => !!id);
-  return out;
+  if (out.ids.length === ROUNDS && !out.window && !out.kind) return out;
+
+  // The quick pass gave up the two-day window or the kind rule, or left a slot empty. Filling
+  // slot by slot can do that with a small pool even when a better line-up exists, so look at
+  // them all, in the seed's order. What a line-up gives up is counted most precious first:
+  // breaks of the kind rule, then games from the last two days, then games short of two from
+  // the pack. The first line-up found with the least wins; one that gives up nothing ends the look.
+  type Cost = [kind: number, window: number, pack: number];
+  /** Below zero when `a` gives up less than `b`. */
+  const weigh = (a: Cost, b: Cost) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+  const fromPack = () => slots.filter((id) => id && pack.has(id)).length;
+  const short = () => (table ? 0 : Math.max(0, FROM_PACK - fromPack()));
+  let best: { ids: GameId[]; cost: Cost } | undefined;
+  if (out.ids.length === ROUNDS) best = { ids: out.ids, cost: [out.kind, out.window, short()] };
+  const drawn = lateFirst.filter((at) => !settled[at]);
+  settled.forEach((id, at) => (slots[at] = id));
+  let budget = SEARCH_BUDGET;
+  /** Fills the drawn slots from the n-th on. True when the look is over: nothing given up, or out of tries. */
+  const look = (n: number, kind: number, stale: number): boolean => {
+    // Nothing reached from here can beat the best so far.
+    if (best && weigh([kind, stale, 0], best.cost) >= 0) return false;
+    if (n === drawn.length) {
+      const cost: Cost = [kind, stale, short()];
+      if (!best || weigh(cost, best.cost) < 0) best = { ids: slots.filter((id): id is GameId => !!id), cost };
+      return !weigh(best.cost, [0, 0, 0]);
+    }
+    const at = drawn[n];
+    const room = fromPack() < FROM_PACK;
+    for (const id of order) {
+      if (budget-- <= 0) return true;
+      if (!hard(id, at) || (!room && pack.has(id))) continue;
+      const k = kind + Number(!kindOk(id, at));
+      const w = stale + Number(recent.has(id));
+      slots[at] = id;
+      const done = look(n + 1, k, w);
+      slots[at] = undefined;
+      if (done) return true;
+    }
+    return false;
+  };
+  look(0, 0, 0);
+  if (!best) return out; // no five games fit the rules that never give way
+  return { ids: best.ids, featured: out.featured, pack: !table && best.cost[2] > 0, window: best.cost[1], kind: best.cost[0] };
 }
 
 /**
