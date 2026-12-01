@@ -351,26 +351,37 @@ const desk: PostDesk = {
     }
   },
   async sticky(fresh, old) {
-    // A community has two sticky slots, and its pinned posts head its hot list. Only the
-    // app's own day posts are unpinned; a post a moderator pinned (the always-on one, say)
+    // A community has two sticky slots, and pinning into a full one pushes a post out. Only
+    // the app's own day posts are unpinned; a post a moderator pinned (the always-on one, say)
     // is never pushed out, so with both slots held by such posts today's stays unpinned.
-    const hot = await reddit.getHotPosts({ subredditName: context.subredditName, limit: 5, pageSize: 5 }).all();
-    const held: string[] = [];
-    for (const p of hot) {
-      if (!p.stickied || p.id === fresh) continue;
-      if (!old.includes(p.id)) {
-        held.push(p.id);
-        continue;
-      }
+    const unpinned = new Set<string>();
+    for (const id of old) {
       try {
-        await p.unsticky();
+        const post = await reddit.getPostById(asPost(id));
+        if (!post.stickied) continue;
+        await post.unsticky();
+        unpinned.add(id);
       } catch (err) {
-        console.error(`could not unpin ${p.id}`, err);
-        held.push(p.id);
+        console.error(`could not unpin ${id}`, err);
       }
     }
-    if (held.length >= 2) {
-      console.log(`both sticky slots are held (${held.join(', ')}): ${fresh} is left unpinned`);
+    // What else is pinned: the community's pinned posts head its hot list, and the always-on
+    // post (the link handed to judges) is looked up by itself as well.
+    const held = new Set<string>();
+    try {
+      const hot = await reddit.getHotPosts({ subredditName: context.subredditName, limit: 5, pageSize: 5 }).all();
+      for (const p of hot) if (p.stickied && p.id !== fresh && !unpinned.has(p.id)) held.add(p.id);
+    } catch (err) {
+      console.error(`could not see what is pinned, so ${fresh} is left unpinned`, err);
+      return false;
+    }
+    const always = await storedPost(store, EVERGREEN).catch(() => null);
+    if (always && always !== fresh && !held.has(always)) {
+      // Not sure whether it is pinned: count it as pinned.
+      if (await reddit.getPostById(always).then((p) => p.stickied, () => true)) held.add(always);
+    }
+    if (held.size >= 2) {
+      console.log(`both sticky slots are held (${[...held].join(', ')}): ${fresh} is left unpinned`);
       return false;
     }
     await (await reddit.getPostById(asPost(fresh))).sticky();
