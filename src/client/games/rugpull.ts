@@ -25,7 +25,9 @@ kggggggGGk
 ..kkkkkk..`);
 
 export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx }) => {
-  const tell = 520 - level * 55; // ms of warning shake before the rug goes
+  // ms of warning shake before the rug goes. Never under 380: nobody reacts to a shorter
+  // wobble while watching three lanes.
+  const tell = Math.max(380, 520 - level * 55);
   type Coin = { from: number; crashAt: number; state: 'up' | 'sold' | 'paper' | 'rugged'; name: string };
   // Each column's coins are dealt up front: everyone meets the same coins in the same
   // order however they trade, and two columns never show the same name.
@@ -47,8 +49,9 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
   let sales = 0;
   const par = 7.3 + level * 0.4; // about nine sales, each deep into the shake
 
-  // The scene: a casino floor. Three coins climb their charts on a rug; the Troll stands at
-  // the end of it, hand on the corner, ready to yank.
+  // The scene: a casino floor. Three coins climb their charts on a rug, each over its own
+  // SELL button; the gold band at the top of every chart is the sell zone, and its dark top
+  // line is where the rug goes. The Troll squats under the rug's corner, hand on it.
   const wrap = h('div', 'g-rugpull scene-casino');
   const note = h('div', 'note', '0 sold');
   const lot = h('div', 'lot');
@@ -56,23 +59,26 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
     const col = h('div', `col c-${COLOR[i]}`);
     const name = h('span', 'name');
     const track = h('div', 'track');
+    const zone = h('i', 'zone');
     const stem = h('i', 'stem');
     const token = h('div', 'token');
     token.append(sprite('rugpull-coin', { tone: COLOR[i], px: 0.26 }));
-    track.append(stem, token);
-    const value = h('b', 'value');
-    col.append(name, track, value);
+    // The price tag rides beside the coin, so "higher is richer" is something you watch.
+    const value = h('b', 'value', '0');
+    track.append(zone, stem, token, value);
+    col.append(name, track);
     lot.append(col);
     return { col, name, track, stem, token, value, shown: { cls: '', p: '', v: '', name: '' } };
   });
-  const troll = actor('troll', { mood: 'wink', px: 0.32 });
+  const troll = actor('troll', { mood: 'wink', px: 0.36 });
   troll.el.classList.add('troll');
   const hand = sprite('rugpull-hand', { px: 0.26 }, 'hand');
   const rug = h('div', 'rug');
   rug.append(hand);
-  const floor = h('div', 'floor');
-  floor.append(lot, troll.el);
-  wrap.append(note, floor, rug);
+  // Under the rug: the tally on the left, the Troll on the right with his head over its corner.
+  const under = h('div', 'under');
+  under.append(note, troll.el);
+  wrap.append(lot, rug, under);
   root.append(wrap);
   cols.forEach((el, i) => {
     el.shown.name = coins[i].name;
@@ -98,23 +104,32 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
       // Selling in the first third is a panic sale: it earns nothing.
       if (p < 0.34) {
         c.state = 'paper';
-        bad(cols[b].col, 'PAPER HANDS');
-        cols[b].value.textContent = 'too soon';
-        cols[b].shown.v = 'too soon';
+        bad(cols[b].token, 'PAPER HANDS');
+        cols[b].value.textContent = '0';
+        cols[b].shown.v = '0';
+        // The Troll laughs at a panic sale.
+        setTroll('happy');
+        moodUntil = t + 400;
+        pulse(troll.el, 'bump');
         return;
       }
       const w = worth(p);
       banked += w;
       sales++;
-      good(cols[b].token, `+${Math.round(w * 100)}`);
+      const n = Math.round(w * 100);
       if (p > 0.85) {
-        // Got out right under the Troll's nose.
+        // Sold inside the gold band, right under the Troll's nose.
+        good(cols[b].token, `+${n}`);
+        fx.pop(rug, 'DIAMOND HANDS!', 'gold');
         setTroll('angry');
-        moodUntil = t + 400;
+        moodUntil = t + 500;
+        pulse(troll.el, 'bump');
         fx.burst(cols[b].token, 'gold', 16);
         fx.sound('coin');
+      } else {
+        good(cols[b].token, `+${n}`);
       }
-      cols[b].value.textContent = `sold ${Math.round(w * 100)}`;
+      cols[b].value.textContent = String(n);
       cols[b].shown.v = cols[b].value.textContent;
     },
     tick(t) {
@@ -124,14 +139,15 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
         if (c.state === 'up' && t >= c.crashAt) {
           c.state = 'rugged';
           relistAt[i] = t + 500;
-          bad(el.col, 'RUGGED');
-          // The Troll yanks the rug out from under it.
+          bad(el.token, 'RUGGED');
+          // The Troll yanks the rug out from under it and the coin tumbles off.
           pulse(rug, 'yank');
+          pulse(troll.el, 'bump');
           fx.poof(el.token);
           setTroll('happy');
           moodUntil = t + 450;
-          el.value.textContent = 'rugged';
-          el.shown.v = 'rugged';
+          el.value.textContent = '0';
+          el.shown.v = '0';
         }
         if (c.state !== 'up' && t >= relistAt[i]) coins[i] = fresh(i, t);
         const now = coins[i];
