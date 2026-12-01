@@ -171,7 +171,7 @@ export const FEATURED: Record<string, FeaturedEntry[]> = {
   '2026-12-11': ['fridaydeploy', 'worksonmine', 'hypeballoon', 'aitaverdict', 'anypercent'], // Read-Only Friday
   '2026-12-12': ['firstcomment', ['editthanks', 'repostradar'], 'oddlystack', 'maincharacter', 'upvote'], // Caturday
   '2026-12-13': ['voidcanvas', ['dontbreak', 'flair'], 'dodge', 'crosspost', 'sortbynew'], // Lurker Sunday
-  '2026-12-14': ['dumpsterfire', 'npccheck', 'cakeday', 'automodsays', 'modqueue'], // Mod Monday
+  '2026-12-14': ['dumpsterfire', 'cakeday', 'npccheck', 'automodsays', 'modqueue'], // Mod Monday
   '2026-12-15': ['deepfry', 'slashs', ['ninjaedit', 'worksonmine'], ['banevasion', 'copypasta'], 'anypercent'], // Troll Tuesday
   '2026-12-16': ['haikubot', 'bananascale', 'jackpot', ['editthanks', 'aitaverdict'], 'stonks'], // Stonks Wednesday
   '2026-12-17': ['notarobot', 'repostradar', 'hypeballoon', 'modmail', 'sortbynew'], // Bot Or Not Thursday
