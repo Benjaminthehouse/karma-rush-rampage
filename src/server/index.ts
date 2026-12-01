@@ -1,6 +1,6 @@
 import express, { type Request, type Response } from 'express';
 import { telemetryRouter } from '@devvit/analytics/server/reddit';
-import { context, createServer, getServerPort, realtime, reddit, redis } from '@devvit/web/server';
+import { context, createServer, getServerPort, realtime, reddit, redis, scheduler } from '@devvit/web/server';
 import {
   feedChannel,
   partyChannel,
@@ -9,6 +9,7 @@ import {
   type PartyMessage,
   type PartyScore,
   type SocialResponse,
+  type StartRequest,
   type SubmitRequest,
 } from '../shared/api';
 import { GAME_META, dayKey } from '../shared/daily';
@@ -16,25 +17,36 @@ import { FLAGS } from '../shared/flags';
 import {
   cleanRounds,
   avatarKnown,
+  claimLock,
+  dayPost,
+  dealtDay,
   getInit,
   guestName,
   hasShared,
+  isPostId,
   markDealt,
   markFlair,
   markShared,
+  openDay,
   partyBeat,
   partyReady,
   partyScore,
   partyStart,
   postClock,
   postDay as dayOfPost,
-  postTitle,
+  postLockKey,
+  rememberPost,
   runDay,
   setAvatar,
   shareText,
+  startRun,
+  storedPost,
   streakFlair,
   submitRun,
+  tooQuick,
   wantsFlair,
+  type OpenedDay,
+  type PostDesk,
   type Store,
 } from './core';
 
@@ -71,6 +83,18 @@ async function runDayHere(name: string | null, at: Clock, played?: unknown): Pro
   } catch (err) {
     // Not knowing which five this player was dealt must never cost them the run: it counts for today.
     console.error('could not read what this player was dealt, filing the run under today', err);
+    return at.today;
+  }
+}
+
+/** The day a run that is starting now on this post is for: on the always-on post, the five this player was last dealt. */
+async function startDayHere(name: string | null, at: Clock, played?: unknown): Promise<string> {
+  const post = alwaysOn();
+  if (!post) return at.day;
+  try {
+    return await dealtDay(store, post, name, at.today, played);
+  } catch (err) {
+    console.error('could not read what this player was dealt, stamping the start for today', err);
     return at.today;
   }
 }
@@ -120,8 +144,12 @@ router.get(
       // today), so failing to write it must not fail the player's day.
       await markDealt(store, post, name, day, now).catch((err) => console.error('could not note what this player was dealt', err));
     }
+    // An older day's post leads to today's: its own post, else the always-on one, which is always today's.
+    const todays = await todaysPost(today);
+    const todayPost = init.isToday ? null : (todays ?? (await storedPost(store, EVERGREEN).catch(() => null)));
     res.json({
       ...init,
+      ...(todayPost ? { todayPost } : {}),
       subreddit: context.subredditName,
       shared: name ? await hasShared(store, day, name) : false,
       flair: name ? await wantsFlair(store, name) : false,
@@ -139,7 +167,14 @@ router.post(
     }
     const at = clock();
     const name = await username();
-    const day = await runDayHere(name, at, (req.body as { day?: unknown })?.day);
+    const day = await runDayHere(name, at, (req.body as SubmitRequest | undefined)?.day);
+    // Refused only when a start was stamped and the run came sooner than its rounds can be
+    // played. A missing stamp, or a check that cannot be made, never costs a run.
+    if (await tooQuick(store, { username: name, day, now: at.now }).catch(() => false)) {
+      console.log(`refused a run from ${name} for ${day}: it came sooner after its start than five rounds can be played`);
+      res.status(425).json({ status: 'error', message: 'That run came in faster than five rounds can be played' });
+      return;
+    }
     const out = await submitRun(store, { username: name, day, today: at.today, rounds });
     if (out.saved && name) {
       await push<FeedMessage>(feedChannel(day), { t: 'score', name, total: out.total });
@@ -154,6 +189,17 @@ router.post(
       }
     }
     res.json(out);
+  })
+);
+
+/** A daily run's countdown has begun: the server stamps the day's first start and counts this one. */
+router.post(
+  '/api/start',
+  route(async (req, res) => {
+    const at = clock();
+    const name = await username();
+    const day = await startDayHere(name, at, (req.body as StartRequest | undefined)?.day);
+    res.json(await startRun(store, { username: name, day, now: at.now }));
   })
 );
 
@@ -266,48 +312,143 @@ router.post(
 );
 
 // ------------------------------------------------------------- daily posts
-
-async function dayLineupTitles(day: string): Promise<string[]> {
-  const init = await getInit(store, { username: null, day, today: day, now: Date.now() });
-  return init.lineup.map((id) => GAME_META[id]?.title ?? id);
-}
+// Each UTC day has a post of its own, made by the hourly task. Making it is also the
+// rollover: yesterday's post gets its final podium, today's is pinned and asks its question
+// (`openDay` in core.ts). Should the task miss, the first request of the day asks for it.
 
 /** Shown where the game itself cannot be: old-style pages and link previews. */
 const HOW_TO_OPEN = 'Open this post in the app or on the new site to play.';
 
-async function createDailyPost(): Promise<{ id: string; created: boolean }> {
-  const day = dayKey();
-  const existing = await redis.get(`post:${day}`);
-  if (existing) return { id: existing, created: false };
-  // A line-up that cannot be read must not cost the day its post: the title then goes without the games.
-  const games = await dayLineupTitles(day).catch((err) => {
-    console.error(`could not read the line-up of ${day} for the post title`, err);
-    return [] as string[];
-  });
-  const title = postTitle(day, games);
-  const post = await reddit.submitCustomPost({
-    subredditName: context.subredditName,
-    title,
-    entry: 'default',
-    postData: { day },
-    textFallback: {
-      text: `${title}. Five rapid-fire three-button rounds, one shot at the daily leaderboard. ${HOW_TO_OPEN}`,
-    },
-  });
-  await redis.set(`post:${day}`, post.id);
-  return { id: post.id, created: true };
+const postUrl = (id: string) => `https://reddit.com/r/${context.subredditName}/comments/${id.replace(/^t3_/, '')}`;
+
+function asPost(id: string): `t3_${string}` {
+  if (!isPostId(id)) throw new Error(`not a post id: ${id}`);
+  return id;
 }
 
-const postUrl = (id: string) => `https://reddit.com/r/${context.subredditName}/comments/${id.replace(/^t3_/, '')}`;
+/** The rollover's calls to Reddit. Each one is only proved by a playtest on Reddit. */
+const desk: PostDesk = {
+  async create(day, title) {
+    const post = await reddit.submitCustomPost({
+      subredditName: context.subredditName,
+      title,
+      entry: 'default',
+      postData: { day },
+      textFallback: {
+        text: `${title}. Five rapid-fire three-button rounds, one shot at the daily leaderboard. ${HOW_TO_OPEN}`,
+      },
+    });
+    console.log(`posted ${day}: ${post.id}`);
+    return post.id;
+  },
+  async pin(post, text) {
+    // From the app account (the default), so it reads as the game speaking.
+    const comment = await reddit.submitComment({ id: asPost(post), text });
+    try {
+      await comment.distinguish(true);
+    } catch (err) {
+      console.error(`commented on ${post} but could not pin the comment`, err);
+    }
+  },
+  async sticky(fresh, old) {
+    // A community has two sticky slots, and pinning into a full one pushes a post out. Only
+    // the app's own day posts are unpinned; a post a moderator pinned (the always-on one, say)
+    // is never pushed out, so with both slots held by such posts today's stays unpinned.
+    const unpinned = new Set<string>();
+    for (const id of old) {
+      try {
+        const post = await reddit.getPostById(asPost(id));
+        if (!post.stickied) continue;
+        await post.unsticky();
+        unpinned.add(id);
+      } catch (err) {
+        console.error(`could not unpin ${id}`, err);
+      }
+    }
+    // What else is pinned: the community's pinned posts head its hot list, and the always-on
+    // post (the link handed to judges) is looked up by itself as well.
+    const held = new Set<string>();
+    try {
+      const hot = await reddit.getHotPosts({ subredditName: context.subredditName, limit: 5, pageSize: 5 }).all();
+      for (const p of hot) if (p.stickied && p.id !== fresh && !unpinned.has(p.id)) held.add(p.id);
+    } catch (err) {
+      console.error(`could not see what is pinned, so ${fresh} is left unpinned`, err);
+      return false;
+    }
+    const always = await storedPost(store, EVERGREEN).catch(() => null);
+    if (always && always !== fresh && !held.has(always)) {
+      // Not sure whether it is pinned: count it as pinned.
+      if (await reddit.getPostById(always).then((p) => p.stickied, () => true)) held.add(always);
+    }
+    if (held.size >= 2) {
+      console.log(`both sticky slots are held (${[...held].join(', ')}): ${fresh} is left unpinned`);
+      return false;
+    }
+    await (await reddit.getPostById(asPost(fresh))).sticky();
+    return true;
+  },
+  // A link inside the community, so a comment never has to spell out the site's address.
+  link: (post) => `/r/${context.subredditName}/comments/${post.replace(/^t3_/, '')}/`,
+};
+
+/** Makes sure today has its post; when it has to be made, the rollover runs. */
+const openToday = () => openDay(store, desk, dayKey(), Date.now());
+
+/**
+ * Today's post, when it is up. When it is not (the hourly task missed), the job that makes
+ * it is asked for, at most once a minute. It is never made here, where a player is waiting.
+ */
+async function todaysPost(today: string): Promise<string | null> {
+  try {
+    const id = await dayPost(store, today);
+    if (id) return id;
+    if (await claimLock(store, `postnudge:${today}`, Date.now())) {
+      await scheduler.runJob({ name: 'open-day', runAt: new Date(Date.now() + 1000) });
+      console.log(`today's post (${today}) is missing: asked for it`);
+    }
+  } catch (err) {
+    console.error(`could not check on today's post (${today})`, err);
+  }
+  return null;
+}
 
 router.post(
   '/internal/menu/post-create',
   route(async (_req, res) => {
-    const { id, created } = await createDailyPost();
+    let opened: OpenedDay;
+    try {
+      opened = await openToday();
+    } catch (err) {
+      // The moderator gets a sentence, not a bare failure.
+      console.error('could not create today’s post', err);
+      res.json({ showToast: 'Could not create today’s post. Try again in a moment.' });
+      return;
+    }
+    if (!opened.id) {
+      res.json({ showToast: 'Today’s post is being created. Try again in a minute.' });
+      return;
+    }
     res.json({
-      showToast: created ? 'Posted today’s Karma Rush Rampage' : 'Today’s Karma Rush Rampage is already up',
-      navigateTo: postUrl(id),
+      showToast: opened.created ? 'Posted today’s Karma Rush Rampage' : 'Today’s Karma Rush Rampage is already up',
+      navigateTo: postUrl(opened.id),
     });
+  })
+);
+
+// The hourly task, and the one-off job a request asks for when today's post is missing.
+const dayTask = route(async (_req, res) => {
+  await openToday();
+  res.json({ status: 'ok' });
+});
+router.post('/internal/cron/daily-post', dayTask);
+router.post('/internal/scheduler/open-day', dayTask);
+
+router.post(
+  '/internal/on-app-install',
+  route(async (_req, res) => {
+    // A failure here is only logged: the hourly task, or the first player, brings the post.
+    await openToday().catch((err) => console.error('could not create today’s post on install', err));
+    res.json({ status: 'ok' });
   })
 );
 
@@ -318,34 +459,10 @@ router.post(
 const EVERGREEN = 'post:evergreen';
 const EVERGREEN_TITLE = "Karma Rush Rampage: today's five, every day";
 
-const lockKey = (what: string) => `postlock:${what}`;
-
-/**
- * Takes the right to create a post for a minute, so two taps on the menu cannot make two
- * posts. The lock is its own key; `post:…` keys only ever hold a real post id. Should the
- * lock itself fail, creating goes ahead without it.
- */
-async function claimPost(what: string): Promise<boolean> {
-  const mine = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  // A set that loses the race may come back empty or may throw: either way, whose mark is
-  // on the lock afterwards is what decides.
-  await redis.set(lockKey(what), mine, { nx: true, expiration: new Date(Date.now() + 60_000) }).catch((err) => {
-    console.error(`could not write the post lock for ${what}`, err);
-  });
+/** False only when the post is plainly gone (removed or deleted). A lookup that fails keeps the post. */
+async function stillUp(id: `t3_${string}`): Promise<boolean> {
   try {
-    const held = await redis.get(lockKey(what));
-    return !held || held === mine;
-  } catch (err) {
-    console.error(`post lock for ${what} failed, going ahead without it`, err);
-    return true;
-  }
-}
-
-/** False only when the post is plainly gone (removed or deleted), or what is stored is not a post id. A lookup that fails keeps the post. */
-async function stillUp(id: string): Promise<boolean> {
-  if (!/^t3_[a-z0-9]+$/i.test(id)) return false;
-  try {
-    const post = await reddit.getPostById(id as `t3_${string}`);
+    const post = await reddit.getPostById(id);
     return !(post.removed || ['deleted', 'moderator', 'author'].includes(post.removedByCategory ?? ''));
   } catch (err) {
     console.error(`could not look up post ${id}, keeping it`, err);
@@ -358,10 +475,10 @@ async function stillUp(id: string): Promise<boolean> {
  * gets a new one. `id` is null while another request is creating it.
  */
 async function evergreenPost(): Promise<{ id: string | null; created: boolean }> {
-  const existing = await redis.get(EVERGREEN);
+  const existing = await storedPost(store, EVERGREEN);
   if (existing && (await stillUp(existing))) return { id: existing, created: false };
-  if (!(await claimPost('evergreen'))) {
-    const made = await redis.get(EVERGREEN);
+  if (!(await claimLock(store, postLockKey('evergreen'), Date.now()))) {
+    const made = await storedPost(store, EVERGREEN);
     return { id: made && made !== existing ? made : null, created: false };
   }
   try {
@@ -374,29 +491,14 @@ async function evergreenPost(): Promise<{ id: string | null; created: boolean }>
         text: `Karma Rush Rampage: five rapid-fire three-button rounds, a new five every day at 00:00 UTC, one shot at the daily leaderboard. ${HOW_TO_OPEN}`,
       },
     });
-    await remember(EVERGREEN, post.id);
+    // Should storing it fail, the post is returned all the same (it is up, and the moderator
+    // is taken to it); the lock stays for its minute so a second tap does not make another.
+    await rememberPost(store, EVERGREEN, post.id);
     return { id: post.id, created: true };
   } catch (err) {
     // Let the next tap try again at once.
-    await redis.del(lockKey('evergreen')).catch(() => undefined);
+    await redis.del(postLockKey('evergreen')).catch(() => undefined);
     throw err;
-  }
-}
-
-/**
- * Writes down a post that now exists, trying three times. Should it still fail, the post is
- * returned all the same (it is up, and the moderator is taken to it); the lock stays for its
- * minute so a second tap does not make another straight away.
- */
-async function remember(key: string, id: string) {
-  for (let tries = 1; ; tries++) {
-    try {
-      await redis.set(key, id);
-      return;
-    } catch (err) {
-      console.error(`could not store ${key} = ${id} (try ${tries})`, err);
-      if (tries >= 3) return;
-    }
   }
 }
 
@@ -421,22 +523,6 @@ router.post(
       showToast: created ? 'Posted the always-on Karma Rush Rampage. Pin it!' : 'Opening the always-on Karma Rush Rampage',
       navigateTo: postUrl(id),
     });
-  })
-);
-
-router.post(
-  '/internal/on-app-install',
-  route(async (_req, res) => {
-    await createDailyPost();
-    res.json({ status: 'ok' });
-  })
-);
-
-router.post(
-  '/internal/cron/daily-post',
-  route(async (_req, res) => {
-    await createDailyPost();
-    res.json({ status: 'ok' });
   })
 );
 

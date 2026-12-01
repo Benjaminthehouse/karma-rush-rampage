@@ -22,7 +22,7 @@
     "items": [
       {
         "label": "Karma Rush Rampage: post today's game",
-        "description": "Creates today's Karma Rush Rampage post",
+        "description": "Creates today's Karma Rush Rampage post if it is not up yet, then opens it",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"
@@ -41,7 +41,8 @@
   },
   "scheduler": {
     "tasks": {
-      "daily-post": { "endpoint": "/internal/cron/daily-post", "cron": "0 0 * * *" }
+      "daily-post": { "endpoint": "/internal/cron/daily-post", "cron": "0 * * * *" },
+      "open-day": { "endpoint": "/internal/scheduler/open-day" }
     }
   },
   "scripts": {
