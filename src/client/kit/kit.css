@@ -68,7 +68,8 @@
 /* ---- scene backdrops: put one on the game's wrapper ---- */
 .scene-sky { background: linear-gradient(#2f9bff 0 24%, #4fb2ff 24% 46%, #7cc8ff 46% 68%, #a9dcff 68% 86%, #cfeeff 86%); }
 .scene-dusk { background: linear-gradient(#2a1a5e 0 22%, #5a2a7e 22% 42%, #a8407e 42% 62%, #e8685a 62% 82%, #ffab5a 82%); }
-.scene-night { background: radial-gradient(0.14em 0.14em at 12% 18%, #fff 50%, #0000 51%), radial-gradient(0.14em 0.14em at 71% 9%, #fff 50%, #0000 51%), radial-gradient(0.1em 0.1em at 38% 31%, #fff 50%, #0000 51%), radial-gradient(0.14em 0.14em at 88% 40%, #fff 50%, #0000 51%), radial-gradient(0.1em 0.1em at 22% 52%, #fff 50%, #0000 51%), radial-gradient(0.1em 0.1em at 58% 64%, #fff 50%, #0000 51%), linear-gradient(#0b0f2a 0 40%, #141a4a 40% 70%, #1f2468 70%); }
+/* Night: the menu's painted sky, sized by the stage's height (one sky pixel is about one cast pixel on a phone). */
+.scene-night { background: #151c33 url('../art/sky.png') 57% 0 / cover no-repeat; image-rendering: pixelated; }
 .scene-feed { background: #dfe4f5; background-image: linear-gradient(#cfd6ee 0 0.2em, #0000 0.2em); background-size: 100% 3em; }
 .scene-grid { background: linear-gradient(#0000 calc(100% - 0.14em), #ff4bd0aa 0) 0 0 / 2.2em 2.2em, linear-gradient(90deg, #0000 calc(100% - 0.14em), #ff4bd0aa 0) 0 0 / 2.2em 2.2em, linear-gradient(#1a0a44 0 50%, #3a1474 50%); }
 .scene-office { background: linear-gradient(#ffe9c2 0 60%, #c98a4a 60% 64%, #8a5a2c 64%); }
@@ -122,27 +123,33 @@
 .actor.npc i.angry { background-image: url('./art/npc-angry.png'); }
 .actor.npc i.sleep { background-image: url('./art/npc-sleep.png'); }
 
-/* ---- the sets: shared backdrops, placeholders until drawn. Text on them is dark unless noted ---- */
-/* Courtroom: wood panelling, a bench line, a gold seal. */
+/* ---- the sets: shared backdrops, placeholders until drawn. Text on them is dark unless noted ----
+   Hard edges only, in the game's own colours (TONES and INK in px.ts). A round or slanted shape is a
+   stepped outline in a tiny inline SVG: one unit of its viewBox is one backdrop pixel, 0.2em. */
+/* Courtroom: wood panelling and a gold seal behind the judge. */
 .scene-court { color: #0b1020; background:
-  radial-gradient(circle at 50% 14%, #ffcf3f 0 1.4em, #c98a10 1.4em 1.7em, #0000 1.7em),
-  repeating-linear-gradient(90deg, #8a5a2c 0 3em, #7a4e25 3em 3.2em),
-  linear-gradient(#0000 0 66%, #5a3518 66% 68%, #6e3f1c 68%); background-blend-mode: normal; }
-/* Dev cave: night-blue room lit by monitors, cables on the floor. Light text. */
-.scene-devcave { color: #eef1ff; background:
-  radial-gradient(ellipse at 50% 30%, #3fe0ff22 0 30%, #0000 60%),
-  repeating-linear-gradient(0deg, #0000 0 2.4em, #1d2650 2.4em 2.55em),
-  linear-gradient(#10142e 0 72%, #1a1f40 72%); }
-/* Casino floor: red carpet, gold bulbs along the top. Light text. */
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17 17' shape-rendering='crispEdges'%3E%3Cpath fill='%23c98a10' d='M11 0v1h2v1h2v2h1v2h1v5h-1v2h-1v2h-2v1h-2v1h-5v-1h-2v-1h-2v-2h-1v-2h-1v-5h1v-2h1v-2h2v-1h2v-1z'/%3E%3Cpath fill='%23ffcf3f' d='M11 2v1h2v1h1v2h1v5h-1v2h-1v1h-2v1h-5v-1h-2v-1h-1v-2h-1v-5h1v-2h1v-1h2v-1z'/%3E%3C/svg%3E") 50% calc(14% - 1.224em) / 3.4em 3.4em no-repeat,
+  repeating-linear-gradient(90deg, #b0703c 0 3em, #6e3f1c 3em 3.2em); }
+/* Dev cave: a dark room, a pool of monitor light on the wall. Light text. */
+.scene-devcave { color: #f4f6ff; background:
+  linear-gradient(#0000 0 72%, #151c33 72%),
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 90 100' shape-rendering='crispEdges'%3E%3Cpath fill='%23151c33' d='M51 0v1h5v1h3v1h3v1h2v1h2v1h1v1h2v1h1v1h1v1h2v1h1v1h1v1h1v1h1v1h1v2h1v1h1v1h1v2h1v1h1v2h1v2h1v2h1v3h1v3h1v3h1v6h1v14h-1v6h-1v3h-1v3h-1v3h-1v2h-1v2h-1v2h-1v1h-1v2h-1v1h-1v1h-1v2h-1v1h-1v1h-1v1h-1v1h-1v1h-2v1h-1v1h-1v1h-2v1h-1v1h-2v1h-2v1h-3v1h-3v1h-5v1h-12v-1h-5v-1h-3v-1h-3v-1h-2v-1h-2v-1h-1v-1h-2v-1h-1v-1h-1v-1h-2v-1h-1v-1h-1v-1h-1v-1h-1v-1h-1v-2h-1v-1h-1v-1h-1v-2h-1v-1h-1v-2h-1v-2h-1v-2h-1v-3h-1v-3h-1v-3h-1v-6h-1v-14h1v-6h1v-3h1v-3h1v-3h1v-2h1v-2h1v-2h1v-1h1v-2h1v-1h1v-1h1v-2h1v-1h1v-1h1v-1h1v-1h1v-1h2v-1h1v-1h1v-1h2v-1h1v-1h2v-1h2v-1h3v-1h3v-1h5v-1z'/%3E%3Cpath fill='%232c3763' d='M50 20v1h4v1h2v1h2v1h2v1h1v1h1v1h2v1h1v2h1v1h1v1h1v2h1v1h1v3h1v2h1v4h1v12h-1v4h-1v2h-1v3h-1v1h-1v2h-1v1h-1v1h-1v2h-1v1h-2v1h-1v1h-1v1h-2v1h-2v1h-2v1h-4v1h-10v-1h-4v-1h-2v-1h-2v-1h-2v-1h-1v-1h-1v-1h-2v-1h-1v-2h-1v-1h-1v-1h-1v-2h-1v-1h-1v-3h-1v-2h-1v-4h-1v-12h1v-4h1v-2h1v-3h1v-1h1v-2h1v-1h1v-1h1v-2h1v-1h2v-1h1v-1h1v-1h2v-1h2v-1h2v-1h4v-1z'/%3E%3C/svg%3E") 50% calc(46% - 0.8em) / 18em 20em no-repeat,
+  repeating-linear-gradient(0deg, #0000 0 2.4em, #151c33 2.4em 2.6em),
+  #0b1020; }
+/* Casino floor: dark red carpet (red and night blue, one pixel each), gold bulbs along the top. Light text. */
 .scene-casino { color: #fff0a8; background:
-  radial-gradient(circle, #ffcf3f 0 0.22em, #0000 0.25em) 0 0.4em / 1.4em 1.4em repeat-x,
-  repeating-linear-gradient(45deg, #7a1424 0 1em, #8e1a2c 1em 2em),
-  #7a1424; }
-/* Party stage: curtains at the sides, a spotlight, wooden boards. Light text. */
+  linear-gradient(90deg, #0000 0 0.2em, #fff0a8 0.2em 0.4em, #0000 0.4em) 0.4em 0.6em / 1.6em 0.2em repeat-x,
+  linear-gradient(90deg, #0000 0 0.2em, #c98a10 0.2em 0.6em, #0000 0.6em) 0.4em 1em / 1.6em 0.2em repeat-x,
+  linear-gradient(90deg, #ffcf3f 0 0.8em, #0000 0.8em) 0.4em 0.6em / 1.6em 0.4em repeat-x,
+  linear-gradient(90deg, #0000 0 0.2em, #ffcf3f 0.2em 0.6em, #0000 0.6em) 0.4em 0.4em / 1.6em 0.8em repeat-x,
+  conic-gradient(#a81f2e 25%, #151c33 0 50%, #a81f2e 0 75%, #151c33 0) 0 0 / 0.4em 0.4em; }
+/* Party stage: curtains at the sides, a spotlight cone and its pool on the wooden boards. Light text. */
 .scene-stage { color: #fff0a8; background:
-  radial-gradient(ellipse at 50% 62%, #fff4c466 0 26%, #0000 45%),
   linear-gradient(90deg, #a81f2e 0 9%, #0000 9% 91%, #a81f2e 91%),
-  linear-gradient(#2a1a4a 0 70%, #8a5a2c 70% 71%, #b0703c 71%); }
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 10' shape-rendering='crispEdges'%3E%3Cpath fill='%23dba678' d='M43 0v1h8v1h5v1h3v1h1v2h-1v1h-3v1h-5v1h-8v1h-26v-1h-8v-1h-5v-1h-3v-1h-1v-2h1v-1h3v-1h5v-1h8v-1z'/%3E%3C/svg%3E") 50% calc(71% + 1.82em) / 12em 2em no-repeat,
+  linear-gradient(#0000 0 70%, #6e3f1c 70% 71%, #b0703c 71%),
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 44' preserveAspectRatio='none' shape-rendering='crispEdges'%3E%3Cpath fill='%232c3763' d='M42 0v1h1v2h1v2h1v2h1v2h1v2h1v2h1v2h1v2h1v2h1v2h1v2h1v2h1v2h1v2h1v2h1v2h1v2h1v2h1v2h1v2h1v2h1v1h-64v-1h1v-2h1v-2h1v-2h1v-2h1v-2h1v-2h1v-2h1v-2h1v-2h1v-2h1v-2h1v-2h1v-2h1v-2h1v-2h1v-2h1v-2h1v-2h1v-2h1v-2h1v-2h1v-1z'/%3E%3Cpath fill='%233a4370' d='M36 0v2h1v2h1v2h1v3h1v2h1v3h1v2h1v2h1v3h1v2h1v3h1v2h1v2h1v3h1v2h1v3h1v2h1v2h1v2h-44v-2h1v-2h1v-2h1v-3h1v-2h1v-3h1v-2h1v-2h1v-3h1v-2h1v-3h1v-2h1v-2h1v-3h1v-2h1v-3h1v-2h1v-2h1v-2z'/%3E%3C/svg%3E") 50% 0 / 12.8em 70% no-repeat,
+  #151c33; }
 /* Kitchen: tiled wall over a counter. */
 .scene-kitchen { color: #0b1020; background:
   linear-gradient(#0000 0 64%, #6e3f1c 64% 66%, #c4cbe4 66%),
