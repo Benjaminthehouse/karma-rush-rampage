@@ -1,5 +1,5 @@
 import './deepfry.css';
-import { COLOR, defineSprite, h, hasSprite, person, pick, pulse, randBtn, randInt, ratio, setSprite, shuffled, sprite, type Btn, type GameFactory, type Mood, type Tone } from './common';
+import { COLOR, actor, defineSprite, h, hasSprite, pulse, randBtn, randInt, ratio, setSprite, shuffled, sprite, type Actor, type Btn, type GameFactory, type Who } from './common';
 
 // [top text, bottom text]
 const CAPTIONS = [
@@ -11,24 +11,26 @@ const CAPTIONS = [
   ['EDIT: WOW', 'THANKS FOR GOLD'],
   ['SORT BY NEW', 'INSTANT REGRET'],
   ['SCREENSHOT OF', 'A SCREENSHOT'],
-  ['MODS ASLEEP', 'POST BLOBS'],
+  ['MODS ASLEEP', 'FRY EVERYTHING'],
   ['ONE BRAIN CELL', 'USED IT TO POST'],
   ['FRESH MEME', 'DO NOT STEAL'],
   ['240P', 'AND PROUD'],
 ];
-// Who gets fried: one colour per sunburst (h0-h3 in the css), three head shapes, five calm faces.
-const BLOBS: Tone[] = ['gold', 'pink', 'teal', 'blue'];
-const KINDS = ['plain', 'cat', 'bear'] as const;
-const MOODS: Mood[] = ['idle', 'happy', 'wink', 'cool', 'sleep'];
+// Who gets fried: the game's own cast, one after another. The css knows where each keeps its eyes.
+const CAST: Who[] = ['op', 'modbear', 'troll', 'ape', 'npc', 'dev'];
+type Look = 'idle' | 'shock' | 'dead';
 const DIALS = ['COLOUR', 'CRUNCH', 'GLOW'];
 const FRY = ['--sat', '--crunch', '--glow'];
 const STAMPS = ['CRISPY!', 'WELL DONE!', 'NUKED!', 'TOASTY!', 'CHARRED!', 'GOLDEN!'];
 const BTNS: Btn[] = [0, 1, 2];
-const FACE = 0.42; // one pixel of the face, in em
+const FACE = 0.42; // a head is sixteen of these wide, in em: about 0.16em for each pixel of the drawing
 const FLAME = 0.24;
-const DIAL = 0.14; // one pixel of a dial, in em
-const FLARE = 0.2; // one pixel of a lens flare, in em
-const DISC = 30; // a dial is this many pixels across
+const DISC = 25; // a dial is this many pixels across
+const DIAL = 4.2 / DISC; // one pixel of a dial, in em
+const FLARE = 0.16; // one pixel of a lens flare, in em: the same as one pixel of the head it burns
+// For the phone test. 0 repaints the meme's filter on every notch. If that stutters on a phone,
+// 4 moves the filter in four steps and drops the hue shift (`lite` in the css).
+const FRY_STEPS: number = 0;
 
 const disc = (n: number, f: (d: number, x: number, y: number) => string) =>
   Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => f(Math.hypot(x - (n - 1) / 2, y - (n - 1) / 2), x, y)).join(''));
@@ -44,51 +46,54 @@ function dialSprite(n: number, lit: number) {
   defineSprite(
     name,
     disc(DISC, (d, x, y) => {
-      if (d > 14.9) return '.';
+      if (d > 12.4) return '.';
       const dx = x - c;
       const dy = y - c;
-      if (d > 8.4) {
-        if (d > 13.7 || d <= 9.5) return 'k';
+      if (d > 6.9) {
+        if (d > 11.3 || d <= 7.9) return 'k';
         // The ring: which piece is this pixel in, and is it on a line between two pieces?
         const at = (Math.atan2(dx, -dy) + 2 * Math.PI) % (2 * Math.PI);
         const piece = Math.floor((at / (2 * Math.PI)) * n);
         const edge = (Math.round((at / (2 * Math.PI)) * n) / n) * 2 * Math.PI;
-        if (Math.abs(dx * Math.cos(edge) + dy * Math.sin(edge)) < 0.62) return 'k';
-        return piece < lit ? (d > 12.6 ? 'L' : 'A') : 'd';
+        if (Math.abs(dx * Math.cos(edge) + dy * Math.sin(edge)) < 0.6) return 'k';
+        return piece < lit ? (d > 10.3 ? 'L' : 'A') : 'x';
       }
       // The knob, with its pointer.
       const along = dx * Math.sin(turn) - dy * Math.cos(turn);
       const off = Math.abs(dx * Math.cos(turn) + dy * Math.sin(turn));
-      if (along > 0.5 && along < 7.2 && off < 1.05) return 'k';
-      if (d < 1.6) return 'k';
-      return (dx + 2.5) ** 2 + (dy + 3) ** 2 < 5 ? 'L' : dx + dy > 6.5 ? 'a' : 'A';
+      if (along > 0.5 && along < 6.2 && off < 0.9) return 'k';
+      if (d < 1.4) return 'k';
+      return (dx + 2.2) ** 2 + (dy + 2.6) ** 2 < 4 ? 'L' : dx + dy > 5.6 ? 'a' : 'A';
     }),
   );
   return name;
 }
 // GLOW: a hard-edged lens flare and a stepped streak for each eye.
-defineSprite('deepfry-flare', disc(17, (d, x, y) => (d < 1.6 ? 'W' : d < 2.6 ? 'Y' : d < 5.2 ? 'r' : d < 8.6 && (x + y) % 2 === 0 ? 'r' : '.')));
+defineSprite('deepfry-flare', disc(19, (d, x, y) => (d < 2 ? 'W' : d < 3.3 ? 'Y' : d < 5.4 ? 'r' : d < 9.4 && (x + y) % 2 === 0 ? 'r' : '.')));
 defineSprite(
   'deepfry-streak',
-  Array.from({ length: 11 }, (_, y) => Array.from({ length: 33 }, (_, x) => (Math.abs(y - 9.5 + x * 0.29) < 0.8 ? 'W' : '.')).join('')),
+  Array.from({ length: 13 }, (_, y) => Array.from({ length: 41 }, (_, x) => (Math.abs(y - 11.7 + x * 0.285) < 1 ? 'W' : '.')).join('')),
 );
 
 export const create: GameFactory = ({ root, rng, level, duration, good, fx }) => {
   // Every meme has one hungry dial; the other two share as many notches again.
   const big = 8 + level;
-  // Mashing all three lands about two useful notches a slap, so the par is counted in slaps:
-  // 6.5 a second in round one, just under 8 in round five (the edge of what hands can do).
-  const par = Math.round((duration / 1000) * 2 * (6.5 + level * 0.35));
+  // Every notch is one press and each dial wants its own thumb, so a phone player lands two
+  // notches a slap at best. One thumb taps about five times a second: the par is 4.5 slaps a
+  // second in round one and 5 in round five.
+  const par = Math.round((duration / 1000) * 2 * (4.5 + level * 0.125));
   let hungry = randBtn(rng);
   let hue = randInt(rng, 0, 3);
+  let who = randInt(rng, 0, CAST.length - 1);
   const memes = shuffled(rng, CAPTIONS).map(([top, bottom]) => {
-    // Never the same hungry dial or the same colours twice running.
+    // Never the same hungry dial, the same colours or the same face twice running.
     hungry = ((hungry + randInt(rng, 1, 2)) % 3) as Btn;
     hue = (hue + randInt(rng, 1, 3)) % 4;
+    who = (who + randInt(rng, 1, CAST.length - 1)) % CAST.length;
     const small = randInt(rng, 2, big - 2);
     const need = [small, big - small];
     need.splice(hungry, 0, big);
-    return { top, bottom, need, hue, kind: pick(rng, KINDS), mood: pick(rng, MOODS) };
+    return { top, bottom, need, hue, who: CAST[who] };
   });
   let idx = 0;
   let fill = [0, 0, 0];
@@ -132,21 +137,30 @@ export const create: GameFactory = ({ root, rng, level, duration, good, fx }) =>
     el.append(sprite('deepfry-flare', { px: FLARE }, 'glare'), sprite('deepfry-streak', { px: FLARE }, 'streak'));
     return el;
   };
-  const cast = () => person({ tone: BLOBS[now().hue], kind: now().kind, mood: now().mood, px: FACE });
-  let blob = cast();
+  let star!: Actor;
+  let look: Look = 'idle';
+  // The face notices what is happening to it: calm, then alarmed, then done for. It hops as it changes.
+  function feel(to: Look) {
+    if (to === look) return;
+    look = to;
+    star.mood(to);
+    face.className = `face w-${star.who} l-${to}`;
+    pulse(face, 'jolt');
+  }
+  // The filter's share of a dial: every notch, or a few steps (see FRY_STEPS).
+  const step = (v: number) => (FRY_STEPS ? Math.ceil(v * FRY_STEPS) / FRY_STEPS : v);
 
   function paint() {
     const p = BTNS.map((b) => fill[b] / now().need[b]);
     const heat = (p[0] + p[1] + p[2]) / 3;
-    FRY.forEach((v, b) => meme.style.setProperty(v, String(p[b])));
+    FRY.forEach((v, b) => meme.style.setProperty(v, String(step(p[b]))));
     meme.style.setProperty('--heat', String(heat));
     fire.style.setProperty('--heat', String(heat));
-    // The face notices what is happening to it.
-    blob.mood(heat >= 0.3 ? 'shock' : now().mood);
+    if (heat >= 0.3) feel('shock');
     dials.forEach((d, b) => {
       // One drawing per count of filled notches; repainted only when the count changes.
-      const look = dialSprite(now().need[b], Math.min(fill[b], now().need[b]));
-      if (look !== d.shown) setSprite(d.turn, (d.shown = look), { px: DIAL, tone: COLOR[b] });
+      const pic = dialSprite(now().need[b], Math.min(fill[b], now().need[b]));
+      if (pic !== d.shown) setSprite(d.turn, (d.shown = pic), { px: DIAL, tone: COLOR[b] });
       d.dial.classList.toggle('max', p[b] >= 1);
       d.name.textContent = p[b] >= 1 ? 'MAX!' : DIALS[b];
     });
@@ -154,10 +168,12 @@ export const create: GameFactory = ({ root, rng, level, duration, good, fx }) =>
 
   function serve() {
     const m = now();
-    meme.className = `meme h${m.hue}`;
-    blob = cast();
+    meme.className = `meme h${m.hue}${FRY_STEPS ? ' lite' : ''}`;
+    star = actor(m.who, { px: FACE });
+    look = 'idle';
+    face.className = `face w-${m.who} l-idle`;
     // A lens flare waits on each eye for the GLOW dial.
-    face.replaceChildren(blob.el, flare('l'), flare('r'));
+    face.replaceChildren(star.el, flare('l'), flare('r'));
     top.textContent = m.top;
     bottom.textContent = m.bottom;
     paint();
@@ -167,11 +183,18 @@ export const create: GameFactory = ({ root, rng, level, duration, good, fx }) =>
   // The fried meme lingers as a stamped ghost while the next one is already on the burner.
   function crisp() {
     banked += 2 * big;
-    blob.mood('dead');
+    feel('dead');
     ghost?.remove();
     ghost = meme.cloneNode(true) as HTMLElement;
     ghost.classList.add('ghost');
-    ghost.append(h('b', 'stamp', STAMPS[idx % STAMPS.length]));
+    // The stamp climbs a staircase, letter by letter, instead of tilting off the pixel grid.
+    const stamp = h('b', 'stamp');
+    [...STAMPS[idx % STAMPS.length]].forEach((ch, i, all) => {
+      const el = h('i', '', ch);
+      el.style.setProperty('--i', String(i - (all.length - 1) / 2));
+      stamp.append(el);
+    });
+    ghost.append(stamp);
     frame.append(ghost);
     idx++;
     fill = [0, 0, 0];
@@ -200,7 +223,7 @@ export const create: GameFactory = ({ root, rng, level, duration, good, fx }) =>
       fill[b]++;
       paint();
       pulse(knob, 'crank');
-      // Three fingers land together, so the combo counts slaps rather than notches.
+      // Thumbs land together, so the combo counts slaps rather than notches.
       if (t - lastGood >= 120) {
         lastGood = t;
         good(knob);

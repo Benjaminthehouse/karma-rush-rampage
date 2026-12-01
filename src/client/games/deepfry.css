@@ -14,7 +14,10 @@
   box-shadow: 0 0 0 0.24em #0b1020, 0 0 0 calc(0.24em + var(--glow) * 0.3em) #ff8a3d, 0 0 0 calc(0.24em + var(--glow) * 0.6em) #ffcf3f, 0.6em 0.75em 0 0 #0b102088;
   animation: g-deepfry-jitter 0.09s steps(2) infinite alternate; will-change: transform;
 }
-@keyframes g-deepfry-jitter { to { transform: translate(calc(var(--heat) * 0.24em), calc(var(--heat) * -0.18em)) rotate(calc(var(--heat) * 1.4deg)); } }
+/* The jitter slides and never tilts: a tilt would take the face off its pixel grid. */
+@keyframes g-deepfry-jitter { to { transform: translate(calc(var(--heat) * 0.24em), calc(var(--heat) * -0.18em)); } }
+/* The lighter fry for a phone that stutters (FRY_STEPS in the game): no hue shift. */
+.g-deepfry .lite { filter: saturate(calc(0.7 + var(--sat) * 3.3)) contrast(calc(1 + var(--crunch) * 0.8)) brightness(calc(1 + var(--glow) * 0.16)); }
 .g-deepfry .h0 { --sky: #7f93bd; }
 .g-deepfry .h1 { --sky: #86b39a; }
 .g-deepfry .h2 { --sky: #b09bc4; }
@@ -27,32 +30,53 @@
   background: repeating-conic-gradient(#000 0 25%, #fff 0 50%) 0 0 / 0.42em 0.42em, repeating-conic-gradient(#fff 0 25%, #0000 0 50%) 0.07em 0.11em / 0.56em 0.98em, repeating-conic-gradient(#000 0 25%, #0000 0 50%) 0.2em 0.05em / 1.4em 0.84em;
 }
 .g-deepfry .cap { position: relative; z-index: 4; font-size: 1.25em; line-height: 1.05; letter-spacing: 0.02em; text-align: center; color: #fff; -webkit-text-stroke: 0.26em #0b1020; paint-order: stroke fill; }
-.g-deepfry .face { position: relative; z-index: 2; flex: none; font-size: min(7.2cqh, 8cqw); }
-.g-deepfry .face .person { display: block; }
+.g-deepfry .face { --lx: 30%; --rx: 70%; --ey: 57%; position: relative; z-index: 2; flex: none; font-size: min(8.6cqh, 8cqw); }
+.g-deepfry .face .actor { display: block; }
+.g-deepfry .jolt { animation: g-deepfry-jolt 0.24s steps(1); }
+@keyframes g-deepfry-jolt { 0% { transform: translateY(-0.5em); } 50% { transform: translateY(0.16em); } }
+/* Where each of the cast keeps its eyes (left, right, how far down), read off the drawings: calm, alarmed and done for. */
+.g-deepfry .w-op { --lx: 28.6%; --rx: 71.4%; --ey: 58.3%; }
+.g-deepfry .w-op.l-shock { --lx: 29.8%; --rx: 70.2%; --ey: 56%; }
+.g-deepfry .w-op.l-dead { --ey: 59.5%; }
+.g-deepfry .w-modbear { --lx: 30.2%; --rx: 69.8%; --ey: 61%; }
+.g-deepfry .w-modbear.l-shock { --ey: 57.3%; }
+.g-deepfry .w-modbear.l-dead { --rx: 68.6%; --ey: 57.3%; }
+.g-deepfry .w-troll { --lx: 30.2%; --rx: 69.8%; --ey: 57.5%; }
+.g-deepfry .w-troll.l-shock { --lx: 31.4%; --rx: 70.9%; --ey: 53.8%; }
+.g-deepfry .w-troll.l-dead { --ey: 56.3%; }
+.g-deepfry .w-ape { --lx: 30.7%; --rx: 69.3%; --ey: 55.1%; }
+.g-deepfry .w-npc { --lx: 29.3%; --rx: 70.7%; --ey: 55.1%; }
+.g-deepfry .w-npc.l-shock { --ey: 53.8%; }
+.g-deepfry .w-npc.l-dead { --ey: 60.3%; }
+.g-deepfry .w-dev { --lx: 31%; --rx: 69%; --ey: 58.8%; }
+.g-deepfry .w-dev.l-shock { --ey: 57.5%; }
+.g-deepfry .w-dev.l-dead { --ey: 60%; }
 /* GLOW: a hard-edged flare and a streak grow out of each eye. */
-.g-deepfry .flare { position: absolute; top: 53%; width: 0; height: 0; }
-.g-deepfry .flare.l { left: 31.25%; }
-.g-deepfry .flare.r { left: 68.75%; }
-.g-deepfry .flare .glare { position: absolute; left: -1.7em; top: -1.7em; transform: scale(var(--glow)); }
-.g-deepfry .flare .streak { position: absolute; left: -3.3em; top: -1.1em; transform: scaleX(var(--glow)); }
+.g-deepfry .flare { position: absolute; top: var(--ey); width: 0; height: 0; }
+.g-deepfry .flare.l { left: var(--lx); }
+.g-deepfry .flare.r { left: var(--rx); }
+.g-deepfry .flare .glare { position: absolute; left: -1.52em; top: -1.52em; transform: scale(var(--glow)); }
+.g-deepfry .flare .streak { position: absolute; left: -3.28em; top: -1.04em; transform: scaleX(var(--glow)); }
 
-/* A finished meme goes nuclear, takes its stamp and fades off the fresh one underneath. */
-.g-deepfry .ghost { z-index: 4; filter: saturate(6) hue-rotate(-24deg) contrast(2.2) brightness(1.25); animation: g-deepfry-crisp 0.55s ease-in forwards; }
-@keyframes g-deepfry-crisp { 0%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(1.07) rotate(3deg); visibility: hidden; } }
-.g-deepfry .stamp { position: absolute; left: 0; right: 0; top: 50%; z-index: 5; margin-top: -0.6em; text-align: center; font-size: 2.3em; line-height: 1.2; color: #fff; -webkit-text-stroke: 0.24em #0b1020; paint-order: stroke fill; text-shadow: 0.1em 0.12em 0 #0b1020; transform: rotate(-9deg); animation: g-deepfry-slam 0.2s cubic-bezier(0.2, 1.6, 0.4, 1); }
-@keyframes g-deepfry-slam { from { transform: rotate(-9deg) scale(3); opacity: 0; } }
+/* A finished meme goes nuclear, takes its stamp and blinks off the fresh one underneath, in steps. */
+.g-deepfry .ghost { z-index: 4; filter: saturate(6) hue-rotate(-24deg) contrast(2.2) brightness(1.25); animation: g-deepfry-crisp 0.55s steps(3) forwards; }
+@keyframes g-deepfry-crisp { 0%, 70% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+.g-deepfry .stamp { position: absolute; left: 0; right: 0; top: 50%; z-index: 5; margin-top: -0.6em; white-space: pre; text-align: center; font-size: 2.3em; line-height: 1.2; color: #fff; -webkit-text-stroke: 0.24em #0b1020; paint-order: stroke fill; text-shadow: 0.1em 0.12em 0 #0b1020; animation: g-deepfry-slam 0.18s steps(1); }
+.g-deepfry .stamp i { display: inline-block; font-style: normal; transform: translateY(calc(var(--i) * -0.09em)); }
+/* The slam: two hard frames, big then squashed, and never wider than the meme. */
+@keyframes g-deepfry-slam { 0% { transform: scale(1.18); } 50% { transform: scale(0.94); } }
 
 /* The burner: flames stand on the fryer and grow behind the meme as it heats up. */
 .g-deepfry .fire { --heat: 0; position: relative; z-index: 0; flex: none; width: min(100%, 14em); height: 2.5em; display: flex; justify-content: space-between; align-items: flex-end; }
 .g-deepfry .flame { transform-origin: 50% 100%; transform: scale(calc(0.4 + var(--heat) * 0.62)); transition: transform 0.08s steps(2); }
 
 /* The fryer: a readout and one dial per button, each a ring of notches around a knob that turns as it fills. */
-.g-deepfry .fryer { position: relative; z-index: 2; flex: none; width: min(100%, 21em); display: flex; flex-direction: column; gap: 0.35em; padding: 0.35em 0.4em 0.4em; background: #dfe4f5; color: #0b1020; box-shadow: 0 0 0 0.22em #0b1020, 0.5em 0.6em 0 0 #0b102088; }
+.g-deepfry .fryer { position: relative; z-index: 2; flex: none; width: min(100%, 21em); display: flex; flex-direction: column; gap: 0.35em; padding: 0.35em 0.4em 0.4em; background: #3a4370; color: #0b1020; box-shadow: 0 0 0 0.22em #0b1020, 0.5em 0.6em 0 0 #0b102088; }
 .g-deepfry .readout { background: #0b1020; color: var(--gold); font-size: 0.8em; letter-spacing: 0.06em; text-align: center; padding: 0.05em 0.4em 0.15em; }
-.g-deepfry .readout.ding { animation: g-deepfry-ding 0.32s steps(2); }
+.g-deepfry .readout.ding { animation: g-deepfry-ding 0.32s steps(1); }
 @keyframes g-deepfry-ding { from { background: var(--gold); color: #0b1020; } }
 .g-deepfry .dials { display: flex; gap: 0.5em; }
-.g-deepfry .dial { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.4em; padding: 0.45em 0 0.35em; background: #fff; box-shadow: 0 0 0 0.14em #0b1020; }
+.g-deepfry .dial { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.4em; padding: 0.45em 0 0.35em; background: #2c3763; box-shadow: 0 0 0 0.14em #0b1020; }
 .g-deepfry .knob { position: relative; width: 4.2em; height: 4.2em; }
 .g-deepfry .knob .turn { display: block; }
 .g-deepfry .knob.crank { animation: g-deepfry-crank 0.1s steps(2); }
