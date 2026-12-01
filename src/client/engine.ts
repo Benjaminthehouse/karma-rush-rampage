@@ -5,11 +5,12 @@
 // that clock, never a timer, so nothing can fire after the phase is over.
 import type { Rival } from '../shared/api';
 import { GAME_META, GO_MS, MAX_ROUND_SCORE, TIMING, hashStr, mulberry32, timeline, type Phase, type Round } from '../shared/daily';
+import { FLAGS } from '../shared/flags';
 import { fmt } from './api';
 import { avatar, shortName } from './avatar';
 import { createBot } from './bot';
 import { createFx } from './fx';
-import { BEAT_SYNC, COLOR, clamp1000, h, type Btn, type FxColor, type GameInst } from './games/common';
+import { BEAT_SYNC, COLOR, beatMs, clamp1000, h, type Btn, type FxColor, type GameInst } from './games/common';
 import { GAMES } from './games/registry.gen';
 import { FIXED_NOTES, HIT_GOOD, HIT_VOICE, ON_THE_BEAT } from './hits';
 import { music, sfx } from './sfx';
@@ -20,6 +21,17 @@ const RETRY_UNDER = 200;
 
 /** Speech engines take about this long to start a word, so each one is asked for early. */
 const VOICE_LEAD = 90;
+
+/** A solo run that got no frame for this long was interrupted: web views do not always say when the app goes to the background. */
+const GAP_MS = 500;
+/** The 3-2-1 between the tap on PAUSED and the round carrying on. */
+const RESUME_MS = 1500;
+/** Frames drawn by a page that still calls itself hidden before it is taken to be back (about 1.5 s). */
+const AWAY_FRAMES = 90;
+/** A phase reached this late was not seen from its start: the clock ran on while the player was away. */
+const LATE_MS = 250;
+/** A cue running this long after its moment still shows what it shows, but makes no sound. */
+const STALE_MS = 400;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -32,6 +44,13 @@ export type Match = {
   stageTaps(): boolean;
   /** Re-render standings when fresher rival scores arrive. */
   refresh(): void;
+  /**
+   * The app went to the background (another app, a call, the lock screen). A solo run's
+   * clock stops where it is; a party's shared clock cannot, so there the match runs on.
+   */
+  away(): void;
+  /** The app is on screen again. */
+  back(): void;
 };
 
 const TIERS = ['ZERO KARMA', 'OOF', 'NOT BAD', 'GREAT!', 'PERFECT!'];
@@ -68,7 +87,12 @@ export function standings(me: string, mine: number[], rivals: Rival[], through: 
   return list;
 }
 
-type Cue = { at: number; run: () => void };
+/**
+ * Something due `at` ms into a phase. `show` is what it leaves on screen; `sound` is the
+ * noise and flash that go with it, dropped when the cue runs long after its moment (the
+ * clock jumped), so a late card fills in quietly, never in a burst.
+ */
+type Cue = { at: number; show?: () => void; sound?: () => void };
 
 export function runMatch(o: {
   lineup: Round[];
@@ -117,9 +141,14 @@ export function runMatch(o: {
   const scores: number[] = [];
   const down = [false, false, false];
   let p = -1;
-  // The pausable clock for paced runs. While a card waits for a tap, time stands still.
-  let heldMs = 0; // total time spent waiting so far
-  let waitSince = -1; // the raw clock when the current wait began, or -1
+  /** False when phase `p` was already over by the time it was reached, so it was never put on screen. */
+  let built = false;
+  // ---- the match clock.
+  // Match time is the caller's clock minus every stretch the clock has stood still. A solo
+  // run stands still while a card waits for a tap and while the app is away or paused; a
+  // shared clock (Live Party) is never stopped from here.
+  let heldMs = 0; // total time stood still so far
+  let waitSince = -1; // the caller's clock when the current standstill began, or -1 while running
   let waitFor: '' | 'ready' | 'retry' = '';
   let readyFrom = Infinity; // ms into the intro from which a tap counts as "ready"
   let readyEl: HTMLElement | null = null;
@@ -127,18 +156,37 @@ export function runMatch(o: {
   const ready: boolean[] = []; // rounds whose instructions have been tapped away
   const retried: boolean[] = []; // rounds that have used their free retry
   const now = () => (waitSince >= 0 ? waitSince : o.clock()) - heldMs;
-  /** Stops the clock at `at` (match time) until `resume()`. */
-  const hold = (why: 'ready' | 'retry', at: number) => {
-    waitFor = why;
+  /** Stops the clock at `at` (match time). */
+  const freeze = (at: number) => {
     waitSince = o.clock();
     heldMs = waitSince - at;
   };
   /** Starts the clock again, at `at` (match time) if given, else where it stopped. */
-  const resume = (at?: number) => {
+  const thaw = (at?: number) => {
     heldMs = at === undefined ? heldMs + (o.clock() - waitSince) : o.clock() - at;
     waitSince = -1;
+  };
+  /** Stops the clock at `at` until a tap answers the card on screen. */
+  const hold = (why: 'ready' | 'retry', at: number) => {
+    waitFor = why;
+    freeze(at);
+  };
+  const resume = (at?: number) => {
+    thaw(at);
     waitFor = '';
   };
+  // ---- leaving the app mid-run (solo only).
+  // 'away': the clock is stopped while the page is hidden. 'paused': a round was interrupted
+  // and waits, exactly as it was, for a tap. 'resuming': the 3-2-1 after that tap.
+  const canPause = FLAGS.pause && !!o.paced;
+  let pause: '' | 'away' | 'paused' | 'resuming' = '';
+  let seenRaw = NaN; // the caller's clock when the last frame finished
+  let seenAt = NaN; // match time at that moment
+  let resumeFrom = 0; // the caller's clock when the 3-2-1 began
+  let resumeShown = 0; // the digit on screen
+  let awayFrames = 0; // frames drawn since the page said it was hidden
+  let stilled: Animation[] = []; // the scene's own animations, stopped while paused
+  let playFrom = 0; // match time at which the game on stage started counting
   let inst: GameInst | null = null;
   let cues: Cue[] = [];
   let combo = 0;
@@ -271,7 +319,21 @@ export function runMatch(o: {
     // Each round's announcer card gets its own loud colour pair.
     card.className = `ui card-${kind} hue${Math.max(0, p < 0 ? 0 : phases[Math.min(p, phases.length - 1)].round) % 5}`;
     card.replaceChildren(...kids);
+    delete card.dataset.pad;
     card.hidden = false;
+  }
+
+  let dressed = -1;
+  /** Sets the HUD and the pads up for a round. */
+  function dress(round: number) {
+    const meta = GAME_META[o.lineup[round].id];
+    dressed = round;
+    setBar(1);
+    bar.parentElement!.classList.remove('rush');
+    setCombo(0);
+    $('hud-title').textContent = meta.title;
+    o.setPads(meta.labels);
+    hud();
   }
 
   // ---- phase: intro. The announcer dictates the command one word at a time.
@@ -280,12 +342,7 @@ export function runMatch(o: {
     stage.replaceChildren();
     stage.className = '';
     fx.clear();
-    setBar(1);
-    bar.parentElement!.classList.remove('rush');
-    setCombo(0);
-    $('hud-title').textContent = meta.title;
-    o.setPads(meta.labels);
-    hud();
+    dress(ph.round);
 
     const words = meta.shout.split(/\s+/).filter(Boolean);
     const shout = h('div', `shout n${Math.min(6, words.length)}`);
@@ -320,12 +377,7 @@ export function runMatch(o: {
     const lead = 450;
     // Slow enough for a spoken word to fit in each beat.
     const cadence = Math.max(300, Math.min(460, (TIMING.intro - lead - 900) / words.length));
-    cues.push({
-      at: 150,
-      run: () => {
-        sfx.whoosh();
-      },
-    });
+    cues.push({ at: 150, sound: () => sfx.whoosh() });
     // The voice says each word as it lands: one short utterance per word, started a touch
     // early because speech takes a moment to begin. A `say` spelling is used word for word
     // when it has the same number of words as the shout.
@@ -334,14 +386,14 @@ export function runMatch(o: {
     spoken.forEach((w, i) =>
       cues.push({
         at: Math.max(0, lead + i * cadence - VOICE_LEAD),
-        run: () => voice.say(w.replace(/[^\p{L}\p{N}'’%-]/gu, ''), { rate: 1.35, pitch: 1.15 }),
+        sound: () => voice.say(w.replace(/[^\p{L}\p{N}'’%-]/gu, ''), { rate: 1.35, pitch: 1.15 }),
       })
     );
     spans.forEach((s, i) =>
       cues.push({
         at: lead + i * cadence,
-        run: () => {
-          s.classList.add('in');
+        show: () => s.classList.add('in'),
+        sound: () => {
           sfx.slam(i);
           fx.lights((['red', 'green', 'blue'] as FxColor[])[i % 3]);
           o.pulsePad?.((i % 3) as Btn);
@@ -350,7 +402,7 @@ export function runMatch(o: {
     );
     cues.push({
       at: lead + words.length * cadence + 120,
-      run: () => {
+      show: () => {
         how.classList.add('in');
         legend.classList.add('in');
         // From here the whole instruction is on screen: a tap means "got it, go".
@@ -360,12 +412,30 @@ export function runMatch(o: {
     });
   }
 
+  /**
+   * Starts the round's music, or picks it back up, so its kicks land on the round's beat:
+   * the first is heard BEAT_SYNC into the round and one every beat after. Started late
+   * (a slow frame, a pause, a return from another app) it comes in on the next of those.
+   */
+  function startMusic(round: Round) {
+    const into = Math.max(0, now() - playFrom);
+    const beat = beatMs(round.level);
+    const next = BEAT_SYNC + Math.max(0, Math.ceil((into - BEAT_SYNC) / beat)) * beat;
+    music.start(round.seed, round.level, { lead: (next - into) / 1000, beat: ON_THE_BEAT.has(round.id), quiet: FIXED_NOTES.has(round.id) });
+    if (rushing) music.rush(true);
+  }
+
   // ---- phase: play.
-  function play(round: Round) {
+  function play(ph: Phase, round: Round) {
     const meta = GAME_META[round.id];
     card.hidden = true;
     stage.replaceChildren();
     stage.className = '';
+    if (dressed !== ph.round) {
+      // Reached without its instructions: the shared clock ran on while this player was away.
+      fx.clear();
+      dress(ph.round);
+    }
     down.fill(false);
     rushing = false;
     lastPing = 0;
@@ -373,9 +443,10 @@ export function runMatch(o: {
     lineUp();
     sfx.go();
     fx.flash('white');
-    // The first kick is heard BEAT_SYNC into the round, however late this frame is running.
-    const into = Math.max(0, now() - (phases[p]?.start ?? now()));
-    music.start(round.seed, round.level, { lead: (BEAT_SYNC - into) / 1000, beat: ON_THE_BEAT.has(round.id), quiet: FIXED_NOTES.has(round.id) });
+    // A game counts from the moment it goes on stage. Joined late, it is handed what is left
+    // of the round from its own zero, never a jump into the middle of its script.
+    playFrom = now() - ph.start > LATE_MS ? now() : ph.start;
+    startMusic(round);
     // The arena lights throb in time with the round's music.
     arena.style.setProperty('--beat', `${60 / music.bpm(round.level)}s`);
     arena.classList.add('playing');
@@ -480,17 +551,17 @@ export function runMatch(o: {
     for (let i = 1; i <= 14; i++) {
       cues.push({
         at: 100 + (COUNT * i) / 14,
-        run: () => {
-          num.textContent = `+${fmt(Math.round((score * i) / 14))}`;
-          if (score > 0) sfx.tick();
-        },
+        show: () => (num.textContent = `+${fmt(Math.round((score * i) / 14))}`),
+        sound: () => score > 0 && sfx.tick(),
       });
     }
     cues.push({
       at: 100 + COUNT + 120,
-      run: () => {
+      show: () => {
         verdict.classList.add('in');
         num.classList.add('landed');
+      },
+      sound: () => {
         sfx.result(tr - 1);
         voice.say(TIERS[tr], { rate: 1.1, pitch: tr >= 3 ? 1.4 : 0.9 });
         if (tr >= 3) {
@@ -502,7 +573,7 @@ export function runMatch(o: {
     });
     cues.push({
       at: 100 + COUNT + 520,
-      run: () => {
+      show: () => {
         box.replaceChildren(standings(o.me, scores, o.rivals(), ph.round + 1, o.avatar));
         box.classList.add('in');
       },
@@ -513,16 +584,176 @@ export function runMatch(o: {
     cues = [];
     const round = o.lineup[ph.round];
     if (ph.type === 'intro') intro(ph, round);
-    else if (ph.type === 'play') play(round);
+    else if (ph.type === 'play') play(ph, round);
     else result(ph, round);
+  }
+
+  /**
+   * Moves on to phase `p`. A solo run owns its clock, so a phase reached late is wound back
+   * to its start and nothing is ever missed. A shared clock cannot wait: there a phase that
+   * is already over is passed without being built.
+   */
+  function arrive() {
+    const ph = phases[p];
+    const late = now() - ph.start;
+    if (o.paced && late > LATE_MS) heldMs += late;
+    built = !!o.paced || now() < ph.end;
+    if (built) enter(ph);
+  }
+
+  /** Notes where the clock stands, so an interruption can be told from an ordinary frame. */
+  function mark() {
+    seenRaw = o.clock();
+    seenAt = now();
+  }
+
+  /** Lets go of every pad the game believes is down: no finger is on the glass after an interruption. */
+  function letGo() {
+    down.forEach((isDown, b) => {
+      if (!isDown) return;
+      down[b] = false;
+      try {
+        if (phases[p]?.type === 'play') inst?.release?.(b as Btn, now() - playFrom);
+      } catch (err) {
+        console.error('release() failed', err);
+      }
+    });
+  }
+
+  /** Stops the scene's own animations where they are, so a paused round looks paused. */
+  function stillScene() {
+    try {
+      for (const a of stage.getAnimations({ subtree: true })) {
+        if (a.playState !== 'running') continue;
+        const at = a.currentTime;
+        a.pause();
+        // Setting the time completes the pause now. Left alone it waits for the next frame,
+        // and a page in the background does not get one.
+        if (at !== null) a.currentTime = at;
+        stilled.push(a);
+      }
+    } catch {
+      /* an older web view: the scene's idle loops carry on behind the sheet */
+    }
+  }
+
+  function unstillScene() {
+    for (const a of stilled) {
+      try {
+        if (a.playState === 'paused') a.play();
+      } catch {
+        /* its element has gone */
+      }
+    }
+    stilled = [];
+  }
+
+  /** A round interrupted mid-play: game, clock and score wait exactly as they were for a tap. */
+  function showPaused() {
+    pause = 'paused';
+    music.stop();
+    voice.hush();
+    letGo();
+    stillScene();
+    showCard('pause', h('div', 'paused', 'PAUSED'), h('div', 'ready in', 'TAP TO RESUME'));
+    card.dataset.pad = '1'; // a tap on the sheet counts, not only one on a pad
+    o.setPads(['RESUME', 'RESUME', 'RESUME']);
+  }
+
+  /**
+   * The run was left (the page says so, or no frame came for GAP_MS). The clock stops where
+   * the last frame the player saw left it, so time spent away is never time played.
+   */
+  function interrupt() {
+    if (!canPause || stopped || pause === 'paused' || pause === 'away') return;
+    if (pause === 'resuming') return showPaused(); // left again during the 3-2-1
+    if (waitSince >= 0) return; // a card is already holding the clock for a tap
+    // Web views can deliver the news late, after the time away: then the last frame is the truth.
+    freeze(o.clock() - seenRaw > GAP_MS ? seenAt : now());
+    if (phases[p]?.type === 'play') showPaused();
+    else {
+      // Nothing to be ready for outside a round: the countdown or card simply carries on at the return.
+      pause = 'away';
+      awayFrames = 0;
+      voice.hush();
+    }
+  }
+
+  let quiet = false; // a shared clock's music, stopped while the app is away
+
+  function back() {
+    if (stopped) return;
+    if (pause === 'away') {
+      thaw();
+      pause = '';
+      mark();
+    }
+    if (quiet) {
+      // The round ran on without this player: pick its music up where the round is now.
+      quiet = false;
+      const ph = phases[p];
+      if (inst && ph?.type === 'play' && now() < ph.end) startMusic(o.lineup[ph.round]);
+    }
+  }
+
+  /** The tap on PAUSED: three beats to get the thumbs back, then on with the round. */
+  function resumeSoon() {
+    const ph = phases[p];
+    pause = 'resuming';
+    resumeFrom = o.clock();
+    resumeShown = 0;
+    if (ph) o.setPads(GAME_META[o.lineup[ph.round].id].labels);
+  }
+
+  /** The 3-2-1 is over: the round goes on from the very moment it stopped. */
+  function carryOn() {
+    const ph = phases[p];
+    pause = '';
+    thaw();
+    card.hidden = true;
+    delete card.dataset.pad;
+    unstillScene();
+    sfx.go();
+    if (ph?.type === 'play') startMusic(o.lineup[ph.round]);
+    // A thumb already resting on a pad counts from here.
+    o.held?.().forEach((isDown, b) => isDown && input('press', b as Btn));
   }
 
   function frame() {
     if (stopped) return;
     raf = requestAnimationFrame(frame);
-    const t = now();
-    if (t < 0) {
-      const n = Math.ceil(-t / 1000);
+    step();
+    mark();
+  }
+
+  function step() {
+    if (canPause) {
+      // No frame for a while and no word from the page: it was in the background all the same.
+      if (o.clock() - seenRaw > GAP_MS) interrupt();
+      if (pause === 'away') {
+        // Frames are running again: the page is back, whether or not it said so. A page that
+        // still calls itself hidden is believed for a moment, not for ever: a web view that
+        // gets that wrong must not be able to strand the run.
+        if (document.hidden && ++awayFrames < AWAY_FRAMES) return;
+        back();
+      }
+      if (pause === 'paused') return;
+      if (pause === 'resuming') {
+        const left = RESUME_MS - (o.clock() - resumeFrom);
+        if (left > 0) {
+          const n = Math.ceil(left / (RESUME_MS / 3));
+          if (n !== resumeShown) {
+            resumeShown = n;
+            sfx.count(n);
+            showCard('resume', h('div', 'count', String(n)));
+          }
+          return;
+        }
+        carryOn();
+      }
+    }
+    if (now() < 0) {
+      const n = Math.ceil(-now() / 1000);
       if (n !== lastCount) {
         lastCount = n;
         sfx.count(n);
@@ -532,30 +763,52 @@ export function runMatch(o: {
       }
       return;
     }
-    if (p < 0) enter(phases[(p = 0)]);
-    // A paced intro does not run out: it waits, GO_MS short of its end, for a tap.
-    const cur = phases[p];
-    if (o.paced && !waitFor && cur?.type === 'intro' && !ready[cur.round] && t >= cur.end - GO_MS) {
-      hold('ready', cur.end - GO_MS);
-      return;
+    if (p < 0) {
+      p = 0;
+      arrive();
     }
-    if (o.gate && cur?.type === 'intro') waitAtGate(cur, t);
-    while (p < phases.length && t >= phases[p].end) {
-      if (phases[p].type === 'play') endPlay(phases[p]);
+    // One pass per phase boundary crossed. The clock is read afresh on every pass, because
+    // entering a phase can stop it (a card that waits for a tap), and nothing moves on once
+    // a card is waiting.
+    let missed = false;
+    while (p < phases.length) {
+      const cur = phases[p];
+      // A phase passed over while the clock was ahead, and the clock has come back to it.
+      if (!built && now() < cur.end) arrive();
+      if (o.gate && built && cur.type === 'intro') waitAtGate(cur, now());
+      // A paced intro does not run out: it waits, GO_MS short of its end, for a tap.
+      if (o.paced && !waitFor && cur.type === 'intro' && !ready[cur.round] && now() >= cur.end - GO_MS) {
+        hold('ready', cur.end - GO_MS);
+      }
+      if (waitFor || now() < cur.end) break;
+      if (cur.type === 'play') {
+        if (built) endPlay(cur);
+        else {
+          // A round this player was away for, on a clock that could not wait: it scores nothing.
+          scores[cur.round] = 0;
+          missed = true;
+        }
+      }
       p++;
-      if (p < phases.length) enter(phases[p]);
+      if (p < phases.length) arrive();
     }
+    if (missed) o.onRound?.([...scores]);
     if (p >= phases.length) {
       stop();
       finish(scores);
       return;
     }
+    if (!built) return;
     const ph = phases[p];
+    const t = now();
     const local = t - ph.start;
     if (cues.length) {
       const due = cues.filter((c) => c.at <= local);
       cues = cues.filter((c) => c.at > local);
-      due.forEach((c) => c.run());
+      for (const c of due) {
+        c.show?.();
+        if (local - c.at <= STALE_MS) c.sound?.();
+      }
     }
     if (ph.type === 'play') {
       const left = ph.end - t;
@@ -565,17 +818,19 @@ export function runMatch(o: {
         music.rush(true);
         bar.parentElement!.classList.add('rush');
       }
+      // The game's own time: the same as the round's, unless the round was joined late.
+      const gt = t - playFrom;
       try {
-        inst?.tick(local);
-        if (inst && bot && o.autoplay) bot(inst, local, o.autoplay.press, o.autoplay.release);
+        inst?.tick(gt);
+        if (inst && bot && o.autoplay) bot(inst, gt, o.autoplay.press, o.autoplay.release);
         // The score in the corner climbs live, so the round total is never a surprise.
         // Ten times a second is plenty for the corner score and the race track.
-        if (inst && local - lastHud >= 100) {
-          lastHud = local;
+        if (inst && gt - lastHud >= 100) {
+          lastHud = gt;
           const mine = clamp1000(inst.score());
           race(ph, local, mine);
-          if (o.onLive && local - lastPing >= 1000 && mine > 0) {
-            lastPing = local;
+          if (o.onLive && gt - lastPing >= 1000 && mine > 0) {
+            lastPing = gt;
             o.onLive([...scores], mine);
           }
           const live = total() + mine;
@@ -599,6 +854,8 @@ export function runMatch(o: {
     arena.classList.remove('playing');
     voice.hush();
     fx.clear();
+    pause = '';
+    delete card.dataset.pad;
     card.hidden = true;
   }
 
@@ -668,6 +925,7 @@ export function runMatch(o: {
       o.lineup[ph.round] = { ...o.lineup[ph.round], seed: (o.lineup[ph.round].seed + 7919) >>> 0 };
       resume(phases[first].start);
       p = first;
+      built = true;
       enter(phases[p]);
       return true;
     }
@@ -675,9 +933,21 @@ export function runMatch(o: {
   }
 
   function input(kind: 'press' | 'release', b: Btn) {
+    if (pause) {
+      // Nothing reaches a paused game. A tap on PAUSED starts the 3-2-1 (a tap is proof enough
+      // that the player is back, whatever the page says about being hidden).
+      if (kind === 'press' && pause === 'paused') {
+        sfx.press(b);
+        resumeSoon();
+      }
+      return;
+    }
     down[b] = kind === 'press';
     const ph = phases[p];
-    if (kind === 'press' && (o.paced || o.gate) && ph && answer(ph, b)) return;
+    if (kind === 'press' && (o.paced || o.gate) && ph && built && answer(ph, b)) {
+      mark(); // a tap can move the clock (ready, retry): what the last frame saw no longer holds
+      return;
+    }
     if (ph?.type !== 'play' || !inst) {
       if (kind === 'press') sfx.press(b);
       return;
@@ -689,8 +959,8 @@ export function runMatch(o: {
       else sfx.tap(b, combo, HIT_VOICE[id]);
     }
     try {
-      if (kind === 'press') inst.press(b, now() - ph.start);
-      else inst.release?.(b, now() - ph.start);
+      if (kind === 'press') inst.press(b, now() - playFrom);
+      else inst.release?.(b, now() - playFrom);
     } catch (err) {
       console.error(`${kind}() failed`, err);
     }
@@ -708,5 +978,13 @@ export function runMatch(o: {
       const box = card.querySelector('.standings-box.in');
       if (ph?.type === 'result' && box) box.replaceChildren(standings(o.me, scores, o.rivals(), ph.round + 1, o.avatar));
     },
+    away() {
+      if (stopped) return;
+      if (canPause) return interrupt();
+      // A shared clock cannot stop. The match runs on; only the music waits for the return.
+      quiet = true;
+      music.stop();
+    },
+    back,
   };
 }

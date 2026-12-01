@@ -162,6 +162,14 @@ let musicQuiet = false; // a round whose own notes are the tune: soft drums only
 function musicTick(stepLen: number, riff: number[], root: number) {
   const a = ac;
   if (!a) return;
+  // After a stall (a long frame, a throttled timer, the app in the background) the steps that
+  // were missed are passed over, whole steps at a time so the beat stays where it was. They
+  // are never all played at once.
+  if (musicNext < a.currentTime - 0.05) {
+    const missed = Math.ceil((a.currentTime - musicNext) / stepLen);
+    musicNext += missed * stepLen;
+    musicStep += missed;
+  }
   while (musicNext < a.currentTime + 0.12) {
     const at = Math.max(0, musicNext - a.currentTime);
     const s = musicStep % 16;
