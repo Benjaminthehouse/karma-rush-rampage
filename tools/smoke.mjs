@@ -8,6 +8,8 @@
 // The shell checks are the cheap proofs that a run survives real life: leaving the app
 // mid-round pauses it and a tap resumes it where it was; a server that does not answer never
 // turns the game into a demo; a run that could not be saved is kept and can be sent again.
+// The first-tap checks: an unplayed day opens straight on GET READY, a tap anywhere on a card
+// counts, the retry card's pads and box work, and the menu keeps its build number and settings.
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -42,7 +44,7 @@ async function run(chunk, n) {
   const errs = [];
   page.on('pageerror', (e) => errs.push(String(e).split('\n')[0]));
   page.on('console', (m) => m.type() === 'error' && errs.push(m.text().slice(0, 200)));
-  await page.goto(`http://localhost:${port}/game.html?u=smoke${n}&autoplay=1&games=${games.join(',')}`);
+  await page.goto(`http://localhost:${port}/game.html?u=smoke${n}&menu=1&autoplay=1&games=${games.join(',')}`);
   await page.waitForTimeout(400);
   await page.keyboard.press('a'); // PRACTICE
   await page.waitForTimeout(250);
@@ -206,9 +208,85 @@ async function saveCheck() {
   await page.close();
 }
 
+/** Clicks the middle of the arena: a tap on whatever card is up, not on a pad. */
+const tapArena = async (page) => {
+  const box = await page.locator('#arena').boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+};
+const pads = (page) => page.$$eval('#pads .pad span', (s) => s.map((x) => x.textContent).join('|'));
+
+/** An unplayed day opens on GET READY; taps anywhere start it, finish the shout and start the round. */
+async function straightInCheck() {
+  const page = await fresh();
+  await page.goto(`${base}/game.html?u=smokefirst${port}`);
+  await page.waitForSelector('#card.card-start', { timeout: 6000 }).catch(() => shellProblems.push('straight in: an unplayed day did not open on GET READY'));
+  expect((await pads(page)) === 'GO!|GO!|GO!', `straight in: the pads do not all read GO! (${await pads(page)})`);
+  expect(await page.evaluate(() => document.getElementById('menu').hidden), 'straight in: the menu is showing under GET READY');
+  // The MENU link leaves without starting anything; RUSH from the menu starts at once.
+  await page.click('#card .menu-link');
+  await page.waitForTimeout(200);
+  expect(!(await page.evaluate(() => document.getElementById('menu').hidden)), 'straight in: the MENU link did not lead to the menu');
+  expect(await page.evaluate(() => /^build \d+/.test(document.getElementById('build').textContent) && !/build/.test(document.getElementById('menu-day').textContent)), 'menu: the build number is not in its corner (or is still in the headline)');
+  expect(await page.evaluate(() => document.getElementById('settings-panel').hidden), 'menu: the settings are not behind the gear');
+  expect(await page.evaluate(() => [...document.querySelectorAll('.choice')].map((c) => c.dataset.pad).join('') === '012'), 'menu: the rows are not in pad order');
+  await page.close();
+
+  const run = await fresh();
+  await run.goto(`${base}/game.html?u=smokefirst${port}b`);
+  await run.waitForSelector('#card.card-start', { timeout: 6000 });
+  await tapArena(run);
+  await run.waitForSelector('#card.card-count:not(.card-start)', { timeout: 1000 }).catch(() => shellProblems.push('straight in: a tap on GET READY did not start the 3-2-1'));
+  const raceUp = await run.evaluate(() => document.querySelectorAll('#race .racer').length);
+  expect(raceUp > 1, 'straight in: the race strip is not up during the countdown');
+  const top0 = (await run.locator('#arena').boundingBox()).y;
+  await run.waitForSelector('#card.card-intro', { timeout: 2500 }).catch(() => shellProblems.push('straight in: the 3-2-1 did not end in about 1.5 s'));
+  await run.waitForTimeout(500);
+  await tapArena(run); // during the shout
+  await run.waitForTimeout(150);
+  expect(await run.evaluate(() => [...document.querySelectorAll('#card .shout span')].every((s) => s.classList.contains('in')) && document.querySelector('#card .how').classList.contains('in')), 'tap anywhere: a tap during the shout did not finish the words');
+  expect(await run.evaluate(() => /TAP TO START/.test(document.getElementById('card').textContent)), 'title card: the prompt does not say TAP TO START');
+  await tapArena(run); // go
+  await run.waitForFunction(() => document.getElementById('card').hidden, null, { timeout: 1500 }).catch(() => shellProblems.push('tap anywhere: a tap on the title card did not start the round'));
+  const top1 = (await run.locator('#arena').boundingBox()).y;
+  expect(Math.abs(top1 - top0) < 1, `straight in: the arena jumped at the first GO (${top0} -> ${top1})`);
+  await run.close();
+}
+
+/** The retry card: KEEP <score> on red, RETRY on the others and on the blinking box; the next card has the game's own pads; a tap skips a result card. */
+async function retryCheck() {
+  const open = async (u) => {
+    const page = await fresh();
+    await page.goto(`${base}/game.html?u=${u}&menu=1&games=modmail`);
+    await page.waitForTimeout(400);
+    await page.keyboard.press('a'); // PRACTICE
+    await page.waitForTimeout(250);
+    await page.keyboard.press('s'); // RANDOM 5
+    await page.waitForSelector('#card.card-intro .ready.in', { timeout: 20000 });
+    await page.keyboard.press('s'); // ready, then no input at all
+    await page.waitForSelector('#card.card-retry', { timeout: 20000 }).catch(() => shellProblems.push('retry: a round with no input did not offer the free retry'));
+    return page;
+  };
+  const a = await open(`smokeretry${port}`);
+  expect(/^KEEP \d+\|RETRY\|RETRY$/.test(await pads(a)), `retry: the pads are not KEEP <score> / RETRY / RETRY (${await pads(a)})`);
+  expect(/Free do-over/.test(await a.evaluate(() => document.getElementById('card').textContent)), 'retry: the card does not say Free do-over.');
+  await a.click('#card .ready');
+  await a.waitForSelector('#card.card-intro', { timeout: 2000 }).catch(() => shellProblems.push('retry: tapping the blinking box did not retry'));
+  await a.close();
+  const b = await open(`smokekeep${port}`);
+  await b.keyboard.press('a'); // KEEP
+  await b.waitForTimeout(200);
+  expect((await pads(b)) === 'TYPE|SEND|TYPE', `retry: after KEEP the pads still say ${await pads(b)}`);
+  await b.waitForTimeout(1100); // the verdict is in
+  const t0 = Date.now();
+  await tapArena(b);
+  await b.waitForSelector('#card.card-intro', { timeout: 2500 }).catch(() => shellProblems.push('result: a tap after the verdict did not skip the result card'));
+  expect(Date.now() - t0 < 1500, 'result: the skip took as long as the card');
+  await b.close();
+}
+
 const shell = shellOnly || !wanted.length;
 if (shell) {
-  for (const check of [pauseCheck, connectCheck, saveCheck]) await check().catch((err) => shellProblems.push(`${check.name}: ${String(err).split('\n')[0]}`));
+  for (const check of [pauseCheck, connectCheck, saveCheck, straightInCheck, retryCheck]) await check().catch((err) => shellProblems.push(`${check.name}: ${String(err).split('\n')[0]}`));
   problems.push(...shellProblems.map((p) => `[shell] ${p}`));
 }
 
@@ -216,5 +294,5 @@ await browser.close();
 server.kill();
 const list = Object.entries(scores).map(([id, s]) => `${id}:${s}`).join('  ');
 console.log(list);
-console.log(problems.length ? `\nPROBLEMS\n${problems.map((p) => ` - ${p}`).join('\n')}` : `\nsmoke: ${ids.length} games played end to end${shell ? ', pause, connection and save checks passed' : ''}, no errors`);
+console.log(problems.length ? `\nPROBLEMS\n${problems.map((p) => ` - ${p}`).join('\n')}` : `\nsmoke: ${ids.length} games played end to end${shell ? ', pause, connection, save, straight-in and retry checks passed' : ''}, no errors`);
 process.exit(problems.length ? 1 : 0);

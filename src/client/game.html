@@ -15,17 +15,18 @@
           <p class="hint" id="menu-count"></p>
           <div class="chips" id="menu-lineup"></div>
           <div class="choices">
+            <button class="choice c-red" data-pad="0" data-icon="practice">
+              <b>PRACTICE</b><small>Random games, nothing at stake</small>
+            </button>
             <button class="choice c-green" data-pad="1" data-icon="rush">
               <b id="menu-daily">TODAY’S RUSH</b><small id="menu-daily-sub">Counts for today’s leaderboard</small>
             </button>
             <button class="choice c-blue" data-pad="2" data-icon="party">
               <b>LIVE PARTY</b><small>Race everyone on this post, in sync</small>
             </button>
-            <button class="choice c-red" data-pad="0" data-icon="practice">
-              <b>PRACTICE</b><small>Random games, nothing at stake</small>
-            </button>
           </div>
           <p class="me" id="menu-me"></p>
+          <p id="build"></p>
         </section>
 
         <section id="arcade" class="screen ui" hidden>
@@ -35,6 +36,7 @@
           <div class="shout n4" id="arcade-shout"></div>
           <p class="tag" id="arcade-how"></p>
           <div class="legend in" id="arcade-legend"></div>
+          <button id="arcade-level">LEVEL 3 OF 5</button>
           <p class="me" id="arcade-best"></p>
         </section>
 
@@ -78,10 +80,13 @@
         </section>
 
         <div id="settings">
-          <p id="mute-hint" hidden>No game sounds? Switch off silent mode.</p>
-          <button data-set="sound"></button>
-          <button data-set="voice"></button>
-          <button data-set="fx"></button>
+          <button id="gear" aria-label="Settings" aria-expanded="false"></button>
+          <div id="settings-panel" hidden>
+            <button data-set="sound"></button>
+            <button data-set="voice"></button>
+            <button data-set="fx"></button>
+            <p id="mute-hint" hidden>No game sounds? Switch off silent mode.</p>
+          </div>
         </div>
         <div id="fxg" class="fx-layer"></div>
         <div id="toast" hidden></div>

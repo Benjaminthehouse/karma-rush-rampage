@@ -17,7 +17,12 @@ export const MAX_ROUND_SCORE = 1000;
 export const MAX_TOTAL = ROUNDS * MAX_ROUND_SCORE;
 
 /** `intro` is long enough for the announcer to dictate a six-word command. */
-export const TIMING = { countdown: 3000, intro: 3600, result: 3200 } as const;
+/**
+ * `countdown` is Live Party's 3-2-1 before the first round (the shared clock needs the time to
+ * gather everyone). `soloCountdown` is the solo runs' shorter one: nobody else is waiting, and
+ * each round's card waits for a tap anyway.
+ */
+export const TIMING = { countdown: 3000, soloCountdown: 1500, intro: 3600, result: 3200 } as const;
 
 export type Round = { id: GameId; seed: number; level: number };
 
