@@ -11,19 +11,24 @@ import {
   type SocialResponse,
   type SubmitRequest,
 } from '../shared/api';
-import { GAME_META, dayKey, prettyDay } from '../shared/daily';
+import { GAME_META, dayKey } from '../shared/daily';
+import { FLAGS } from '../shared/flags';
 import {
   cleanRounds,
   avatarKnown,
   getInit,
   guestName,
   hasShared,
+  markDealt,
   markFlair,
   markShared,
   partyBeat,
   partyReady,
   partyScore,
   partyStart,
+  postDay as dayOfPost,
+  postTitle,
+  runDay,
   setAvatar,
   shareText,
   streakFlair,
@@ -38,10 +43,26 @@ const app = express();
 app.use(express.json());
 const router = express.Router();
 
-/** The day a post belongs to: stamped on it at creation, else today. */
+/**
+ * The day this post shows: the one stamped on it at creation. The always-on post has no
+ * stamp, so every time it is opened it is the current UTC day's Rush: that day's five and
+ * that day's board.
+ */
 function postDay(): string {
-  const d = context.postData?.day;
-  return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : dayKey();
+  return dayOfPost(context.postData, dayKey());
+}
+
+/** The always-on post's id, when this is it and a run on it may keep the day it was dealt. */
+function alwaysOn(): string | null {
+  const stamped = dayOfPost(context.postData, '') !== '';
+  return FLAGS.midnightRun && !stamped ? (context.postId ?? null) : null;
+}
+
+/** The day a run handed in on this post counts for: on the always-on post a run that straddles 00:00 UTC keeps its day. */
+async function runDayHere(name: string | null): Promise<string> {
+  const post = alwaysOn();
+  const now = Date.now();
+  return post ? runDay(store, post, name, dayKey(new Date(now)), now) : postDay();
 }
 
 async function username(): Promise<string | null> {
@@ -82,7 +103,10 @@ router.get(
     const name = await username();
     const day = postDay();
     await rememberAvatar(name);
-    const init = await getInit(store, { username: name, day, today: dayKey(), now: Date.now() });
+    const now = Date.now();
+    const init = await getInit(store, { username: name, day, today: dayKey(), now });
+    const post = alwaysOn();
+    if (name && post) await markDealt(store, post, name, day, now);
     res.json({
       ...init,
       subreddit: context.subredditName,
@@ -101,7 +125,7 @@ router.post(
       return;
     }
     const name = await username();
-    const day = postDay();
+    const day = await runDayHere(name);
     const out = await submitRun(store, { username: name, day, today: dayKey(), rounds });
     if (out.saved && name) {
       await push<FeedMessage>(feedChannel(day), { t: 'score', name, total: out.total });
@@ -134,7 +158,7 @@ const social = (fn: (name: string) => Promise<SocialResponse>) =>
 router.post(
   '/api/share',
   social(async (name) => {
-    const day = postDay();
+    const day = await runDayHere(name);
     const post = context.postId;
     const init = await getInit(store, { username: name, day, today: dayKey(), now: Date.now() });
     const text = shareText(init, (id) => GAME_META[id]?.title ?? id);
@@ -232,23 +256,29 @@ async function dayLineupTitles(day: string): Promise<string[]> {
   return init.lineup.map((id) => GAME_META[id]?.title ?? id);
 }
 
+/** Shown where the game itself cannot be: old-style pages and link previews. */
+const HOW_TO_OPEN = 'Open this post in the app or on the new site to play.';
+
 async function createDailyPost(): Promise<{ id: string; created: boolean }> {
   const day = dayKey();
   const existing = await redis.get(`post:${day}`);
   if (existing) return { id: existing, created: false };
   const games = (await dayLineupTitles(day));
+  const title = postTitle(day, games);
   const post = await reddit.submitCustomPost({
     subredditName: context.subredditName,
-    title: `Karma Rush Rampage — ${prettyDay(day)}: ${games.join(' · ')}`,
+    title,
     entry: 'default',
     postData: { day },
     textFallback: {
-      text: `Today's Karma Rush Rampage: ${games.join(', ')}. Five rapid-fire three-button rounds, one shot at the daily leaderboard. Open this post on new Reddit or the app to play.`,
+      text: `${title}. Five rapid-fire three-button rounds, one shot at the daily leaderboard. ${HOW_TO_OPEN}`,
     },
   });
   await redis.set(`post:${day}`, post.id);
   return { id: post.id, created: true };
 }
+
+const postUrl = (id: string) => `https://reddit.com/r/${context.subredditName}/comments/${id.replace(/^t3_/, '')}`;
 
 router.post(
   '/internal/menu/post-create',
@@ -256,7 +286,89 @@ router.post(
     const { id, created } = await createDailyPost();
     res.json({
       showToast: created ? 'Posted today’s Karma Rush Rampage' : 'Today’s Karma Rush Rampage is already up',
-      navigateTo: `https://reddit.com/r/${context.subredditName}/comments/${id.replace(/^t3_/, '')}`,
+      navigateTo: postUrl(id),
+    });
+  })
+);
+
+// ------------------------------------------------------- the always-on post
+// One post with no day stamped on it. Whenever it is opened it is today's Rush, so a
+// link to it never goes stale: it is the one to pin, and the one to hand to a judge.
+
+const EVERGREEN = 'post:evergreen';
+const EVERGREEN_TITLE = "Karma Rush Rampage: today's five, every day";
+
+const lockKey = (what: string) => `postlock:${what}`;
+
+/**
+ * Takes the right to create a post for a minute, so two taps on the menu cannot make two
+ * posts. The lock is its own key; `post:…` keys only ever hold a real post id. Should the
+ * lock itself fail, creating goes ahead without it.
+ */
+async function claimPost(what: string): Promise<boolean> {
+  const mine = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  try {
+    await redis.set(lockKey(what), mine, { nx: true, expiration: new Date(Date.now() + 60_000) });
+    const held = await redis.get(lockKey(what));
+    return !held || held === mine;
+  } catch (err) {
+    console.error(`post lock for ${what} failed, going ahead without it`, err);
+    return true;
+  }
+}
+
+/** False only when the post is plainly gone (removed or deleted). A lookup that fails keeps the post. */
+async function stillUp(id: string): Promise<boolean> {
+  try {
+    const post = await reddit.getPostById(id as `t3_${string}`);
+    return !(post.removed || ['deleted', 'moderator', 'author'].includes(post.removedByCategory ?? ''));
+  } catch (err) {
+    console.error(`could not look up post ${id}, keeping it`, err);
+    return true;
+  }
+}
+
+/**
+ * Creates the always-on post once; after that it only finds it. A moderator who removed it
+ * gets a new one. `id` is null while another request is creating it.
+ */
+async function evergreenPost(): Promise<{ id: string | null; created: boolean }> {
+  const existing = await redis.get(EVERGREEN);
+  if (existing && (await stillUp(existing))) return { id: existing, created: false };
+  if (!(await claimPost('evergreen'))) {
+    const made = await redis.get(EVERGREEN);
+    return { id: made && made !== existing ? made : null, created: false };
+  }
+  try {
+    const post = await reddit.submitCustomPost({
+      subredditName: context.subredditName,
+      title: EVERGREEN_TITLE,
+      entry: 'default',
+      // No `day` in its data, on purpose: that is what makes this post today's Rush on every open.
+      textFallback: {
+        text: `Karma Rush Rampage: five rapid-fire three-button rounds, a new five every day at 00:00 UTC, one shot at the daily leaderboard. ${HOW_TO_OPEN}`,
+      },
+    });
+    await redis.set(EVERGREEN, post.id);
+    return { id: post.id, created: true };
+  } catch (err) {
+    // Let the next tap try again at once.
+    await redis.del(lockKey('evergreen')).catch(() => undefined);
+    throw err;
+  }
+}
+
+router.post(
+  '/internal/menu/post-evergreen',
+  route(async (_req, res) => {
+    const { id, created } = await evergreenPost();
+    if (!id) {
+      res.json({ showToast: 'The always-on post is being created. Try again in a minute.' });
+      return;
+    }
+    res.json({
+      showToast: created ? 'Posted the always-on Karma Rush Rampage. Pin it!' : 'Opening the always-on Karma Rush Rampage',
+      navigateTo: postUrl(id),
     });
   })
 );

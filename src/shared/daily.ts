@@ -3,6 +3,7 @@
 import { CATALOG } from './catalog.gen';
 import type { GameMeta } from './meta';
 import { hashStr, mulberry32 } from './rng';
+import { FEATURED, PACKS, clash, themeFor } from './schedule';
 
 export { hashStr, mulberry32 } from './rng';
 
@@ -22,18 +23,137 @@ export const TIMING = { countdown: 3000, intro: 3600, result: 3200 } as const;
 export type Round = { id: GameId; seed: number; level: number };
 
 const MAX_PER_KIND = 2;
+/** The day's draw takes this many games from the host's pack: no fewer where the rules allow, never more. */
+const FROM_PACK = 2;
+/** Timing games are dealt in slots 1 to 3 only: slot 5 is the hardest level, and their windows are untested by hand. */
+const LAST_TIMING_SLOT = 2;
 
-/**
- * The five mini-games (and their content seeds) for a seed string. At most two
- * games of one kind per lineup, and never two of the same kind back to back.
- */
-export function lineupFor(seed: string, pool: GameId[] = GAME_IDS): Round[] {
+/** The pool in the order a seed deals it, with the generator that dealt it. */
+function dealt(seed: string, pool: GameId[]) {
   const rng = mulberry32(hashStr(`lineup:${seed}`));
   const order = pool.filter((id) => GAME_META[id]);
   for (let i = order.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [order[i], order[j]] = [order[j], order[i]];
   }
+  return { order, rng };
+}
+
+const asRounds = (seed: string, ids: GameId[]): Round[] =>
+  ids.map((id, level) => ({ id, level, seed: hashStr(`${seed}:${level}:${id}`) }));
+
+export type LineupOpts = {
+  /** The UTC day being dealt: it picks the hand-picked line-up, or the pack of the day's host. */
+  day: string;
+  /** What the two days before dealt. The day repeats none of it. */
+  exclude?: GameId[];
+};
+
+/** A day's five, and which of the rules that may give way had to. */
+export type DayDraw = {
+  ids: GameId[];
+  /** The line-up came from the hand-picked table. */
+  featured: boolean;
+  /** Fewer than two games of the day's pack fitted. */
+  pack: boolean;
+  /** Slots that had to repeat a game from the last two days. */
+  window: number;
+  /** Slots that had to break "two of a kind at most, never back to back". */
+  kind: number;
+};
+
+/** The UTC day `n` days after a `YYYY-MM-DD` day ('' for something that is not a day). */
+const dayAfter = (day: string, n: number) => {
+  const at = Date.parse(`${day}T00:00:00Z`);
+  return Number.isFinite(at) ? dayKey(new Date(at + n * 86400000)) : '';
+};
+
+/**
+ * The daily Rush's draw. A day in `FEATURED` plays its hand-picked five: each slot takes
+ * the first of its games that is in the pool, and a slot with none is drawn like any other.
+ * Every other day is drawn from the seed under these rules:
+ *
+ *  - never given up: one game per family, no `NEVER_TOGETHER` pair, timing games in slots
+ *    1 to 3 only, and at most two games from the pack of the day's host;
+ *  - given up one after the other, in this order, only when a slot cannot be filled
+ *    otherwise: two games from the pack; nothing shown in the last two days (or due on a
+ *    hand-picked day in the next two); at most two of a kind and never back to back.
+ *
+ * A pool too small for the first set of rules comes back with fewer than five games.
+ */
+export function dayDraw(seed: string, pool: GameId[], opts: LineupOpts): DayDraw {
+  const { order, rng } = dealt(seed, pool);
+  const out: DayDraw = { ids: [], featured: false, pack: false, window: 0, kind: 0 };
+  const slots: (GameId | undefined)[] = Array.from({ length: ROUNDS });
+  const kindOf = (id: GameId) => GAME_META[id].kind;
+  const late = (id: GameId, at: number) => at > LAST_TIMING_SLOT && kindOf(id) === 'timing';
+  const hard = (id: GameId, at: number) => !late(id, at) && slots.every((other) => !other || !clash(other, id));
+  const kindOk = (id: GameId, at: number) =>
+    slots.filter((other) => other && kindOf(other) === kindOf(id)).length < MAX_PER_KIND &&
+    [slots[at - 1], slots[at + 1]].every((other) => !other || kindOf(other) !== kindOf(id));
+
+  const pack = new Set(PACKS[themeFor(opts.day).host] ?? []);
+  const recent = new Set(opts.exclude ?? []);
+  // The hand-picked days ahead are known already: the two days before one do not use up its games.
+  for (const n of [1, 2]) for (const entry of FEATURED[dayAfter(opts.day, n)] ?? []) for (const id of [entry].flat()) recent.add(id);
+
+  const table = FEATURED[opts.day];
+  if (table) {
+    out.featured = true;
+    table.slice(0, ROUNDS).forEach((entry, at) => {
+      slots[at] = [entry].flat().find((id) => order.includes(id) && !slots.includes(id));
+    });
+  } else {
+    // The day's flavour first: two games from the host's pack that can share a day.
+    const picks: GameId[] = [];
+    for (const id of order) {
+      if (picks.length < FROM_PACK && pack.has(id) && !recent.has(id) && !picks.some((p) => clash(p, id))) picks.push(id);
+    }
+    out.pack = picks.length < FROM_PACK;
+    // Seat them anywhere the slot rules allow, so the pack is not always rounds one and two.
+    const seatings: number[][] = [];
+    const seat = (taken: number[]) => {
+      const id = picks[taken.length];
+      if (!id) return void seatings.push(taken);
+      for (let at = 0; at < ROUNDS; at++) {
+        const beside = taken.some((t, i) => Math.abs(t - at) === 1 && kindOf(picks[i]) === kindOf(id));
+        if (!taken.includes(at) && !late(id, at) && !beside) seat([...taken, at]);
+      }
+    };
+    seat([]);
+    seatings[Math.floor(rng() * seatings.length)].forEach((at, i) => (slots[at] = picks[i]));
+  }
+
+  // Fill what is left, the late slots first: they take the fewest games.
+  const lateFirst = [...slots.keys()].sort((a, b) => Number(b > LAST_TIMING_SLOT) - Number(a > LAST_TIMING_SLOT));
+  for (const at of lateFirst) {
+    if (slots[at]) continue;
+    const room = slots.filter((id) => id && pack.has(id)).length < FROM_PACK;
+    const open = (id: GameId) => hard(id, at) && (room || !pack.has(id));
+    const fresh = (id: GameId) => !recent.has(id);
+    let id = order.find((g) => open(g) && kindOk(g, at) && fresh(g));
+    // The two-day window gives way before the kind rule does.
+    if (!id && (id = order.find((g) => open(g) && kindOk(g, at)))) out.window++;
+    if (!id && (id = order.find((g) => open(g) && fresh(g)) ?? order.find(open))) {
+      out.kind++;
+      if (!fresh(id)) out.window++;
+    }
+    slots[at] = id;
+  }
+  out.ids = slots.filter((id): id is GameId => !!id);
+  return out;
+}
+
+/**
+ * The five mini-games (and their content seeds) for a seed string. At most two
+ * games of one kind per lineup, and never two of the same kind back to back.
+ *
+ * With `opts` it deals a day of the daily Rush instead: see `dayDraw`. Without, the
+ * result for a seed and a pool never changes: Live Party and Practice rely on that.
+ */
+export function lineupFor(seed: string, pool: GameId[] = GAME_IDS, opts?: LineupOpts): Round[] {
+  if (opts) return asRounds(seed, dayDraw(seed, pool, opts).ids);
+  const { order } = dealt(seed, pool);
   const picked: GameId[] = [];
   const perKind: Record<string, number> = {};
   const take = (strict: boolean) => {
@@ -49,7 +169,7 @@ export function lineupFor(seed: string, pool: GameId[] = GAME_IDS): Round[] {
   };
   take(true);
   take(false); // small pools cannot always satisfy the variety rules
-  return picked.map((id, level) => ({ id, level, seed: hashStr(`${seed}:${level}:${id}`) }));
+  return asRounds(seed, picked);
 }
 
 /** Rebuilds rounds from stored ids, swapping in a substitute for any game that no longer exists. */

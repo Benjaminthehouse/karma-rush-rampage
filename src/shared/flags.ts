@@ -13,4 +13,6 @@ export const FLAGS = {
   straightIn: true,
   /** Showing the frozen scene behind each round's instructions. */
   scenePreview: false,
+  /** On the always-on post: a run dealt before 00:00 UTC and handed in after it counts for the day it was dealt. */
+  midnightRun: true,
 } as const;
