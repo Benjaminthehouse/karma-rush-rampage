@@ -18,7 +18,12 @@ export const MAX_ROUND_SCORE = 1000;
 export const MAX_TOTAL = ROUNDS * MAX_ROUND_SCORE;
 
 /** `intro` is long enough for the announcer to dictate a six-word command. */
-export const TIMING = { countdown: 3000, intro: 3600, result: 3200 } as const;
+/**
+ * `countdown` is Live Party's 3-2-1 before the first round (the shared clock needs the time to
+ * gather everyone). `soloCountdown` is the solo runs' shorter one: nobody else is waiting, and
+ * each round's card waits for a tap anyway.
+ */
+export const TIMING = { countdown: 3000, soloCountdown: 1500, intro: 3600, result: 3200 } as const;
 
 export type Round = { id: GameId; seed: number; level: number };
 
@@ -228,11 +233,18 @@ export function clampScore(n: unknown): number {
   return Number.isFinite(v) ? Math.max(0, Math.min(MAX_ROUND_SCORE, v)) : 0;
 }
 
+/**
+ * The house rivals, client and server alike: three of the cast, each drawn as itself and
+ * always tagged "bot". Their seeded scores hang off `name`, so renaming one changes them.
+ */
 const BOTS = [
-  { name: 'LurkerBot', skill: 0.42 },
-  { name: 'MashBot', skill: 0.6 },
-  { name: 'KarmaBot', skill: 0.76 },
-];
+  { name: 'The Lurker', who: 'lurker', skill: 0.42 },
+  { name: 'The NPC', who: 'npc', skill: 0.6 },
+  { name: 'AutoMod', who: 'automod', skill: 0.76 },
+] as const;
+
+/** Which cast member plays a house bot, by its name (undefined for anyone else). */
+export const botCast = (name: string): (typeof BOTS)[number]['who'] | undefined => BOTS.find((b) => b.name === name)?.who;
 
 /** House bots: stand-in rivals with seeded scores, always labelled as bots in the UI. */
 export function botRounds(seed: string): { name: string; rounds: number[] }[] {

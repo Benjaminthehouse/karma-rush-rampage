@@ -7,13 +7,15 @@ import type { Rival } from '../shared/api';
 import { GAME_META, GO_MS, MAX_ROUND_SCORE, TIMING, hashStr, mulberry32, timeline, type Phase, type Round } from '../shared/daily';
 import { FLAGS } from '../shared/flags';
 import { fmt } from './api';
-import { avatar, shortName } from './avatar';
+import { avatar, react, shortName } from './avatar';
 import { createBot } from './bot';
 import { createFx } from './fx';
-import { BEAT_SYNC, COLOR, beatMs, clamp1000, h, type Btn, type FxColor, type GameInst } from './games/common';
+import { actor, type Actor, type ActorMood } from './kit/cast';
+import { BEAT_SYNC, COLOR, beatMs, clamp1000, h, type Btn, type GameInst } from './games/common';
 import { GAMES } from './games/registry.gen';
 import { FIXED_NOTES, HIT_GOOD, HIT_VOICE, ON_THE_BEAT } from './hits';
 import { music, sfx } from './sfx';
+import { starOf } from './stars';
 import { voice } from './voice';
 
 /** A paced round scoring under this did not click with the player: it earns one free retry. */
@@ -41,6 +43,19 @@ const AWAY_FRAMES = 90;
 const LATE_MS = 250;
 /** A cue running this long after its moment still shows what it shows, but makes no sound. */
 const STALE_MS = 400;
+/** How long the result card's score counts up, and when its verdict stamps in after that. */
+const COUNT_MS = 700;
+const STAMP_AT = 100 + COUNT_MS + 120;
+/** After a tap finishes the shout, how long before a tap can start the round: time to read the how-to. */
+const READ_DEAF_MS = 500;
+/** How long the free-retry card ignores taps: a thumb still mashing from the round must not KEEP by accident. */
+const RETRY_DEAF_MS = 600;
+
+/** Pad labels that only name the pad's colour or place say nothing a legend needs to repeat. */
+const PLAIN_LABEL = /^(R\/)?(RED|GREEN|BLUE|LEFT|MIDDLE|MID|CENTRE|CENTER|RIGHT)$/i;
+/** Whether a game's three pad labels are worth a legend row: not three of the same, not just colours or places. */
+export const legendWorthShowing = (labels: readonly string[]) =>
+  !labels.every((l) => l === labels[0]) && !labels.every((l) => PLAIN_LABEL.test(l.trim()));
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -51,6 +66,11 @@ export type Match = {
   stop(): void;
   /** False while the game on screen has asked for taps on its scene to be ignored. */
   stageTaps(): boolean;
+  /**
+   * True while the card on screen takes a tap anywhere in the arena as the green pad: the
+   * GET READY card, a round's instructions, and (solo) the result card once its verdict is in.
+   */
+  tapAnywhere(): boolean;
   /** Re-render standings when fresher rival scores arrive. */
   refresh(): void;
   /**
@@ -88,12 +108,36 @@ export function standings(me: string, mine: number[], rivals: Rival[], through: 
     const bar = h('i');
     bar.style.width = `${Math.max(2, (r.total / max) * 100)}%`;
     const name = h('span', 'who', r.you && r.name !== 'you' ? `${r.name} (you)` : r.name);
-    name.prepend(avatar(r.name, { url: r.avatar, bot: r.bot }));
+    const face = avatar(r.name, { url: r.avatar, bot: r.bot });
+    // A house bot sulks once you are past it and grins while it is ahead.
+    if (r.bot) react(face, rows.find((x) => x.you)!.total > r.total ? 'sad' : 'happy');
+    name.prepend(face);
     if (r.bot) name.append(h('em', '', 'bot'));
     li.append(bar, name, h('span', 'pts', r.pending ? `${fmt(r.total)}…` : fmt(r.total)));
     list.append(li);
   });
   return list;
+}
+
+/** On the round's mood for a tier, best to worst: OP's reaction on the result card. */
+const TIER_MOOD: ActorMood[] = ['sad', 'shock', 'idle', 'happy', 'wink'];
+
+/** A cast member standing on a card, bobbing in two steps. `px` is em per art pixel's worth (see actor()). */
+function standee(who: Actor['who'], mood: ActorMood, px: number, cls: string): { el: HTMLElement; face: Actor } {
+  const face = actor(who, { mood, px });
+  const el = h('div', cls);
+  const bob = h('div', 'bob');
+  bob.append(face.el);
+  el.append(bob);
+  return { el, face };
+}
+
+/** Swaps a standee's face and makes it hop once, so the change shows even where the face falls back. */
+function reactStandee(s: { el: HTMLElement; face: Actor }, mood: ActorMood) {
+  s.face.mood(mood);
+  s.face.el.classList.remove('hop');
+  void s.face.el.offsetWidth;
+  s.face.el.classList.add('hop');
 }
 
 /**
@@ -138,6 +182,14 @@ export function runMatch(o: {
     status: (round: number) => { ready: number; of: number; left: number };
   };
   onRound?: (rounds: number[]) => void;
+  /** How long the 3-2-1 before the first round lasts (ms); the digits step in thirds of it. */
+  countdown?: number;
+  /**
+   * Straight in: the run opens on one GET READY card and the clock waits there until a tap
+   * (taken on its release, so the same tap unlocks sound). `go` is called as the 3-2-1 begins;
+   * `menu` is the card's small MENU link.
+   */
+  start?: { eyebrow: string; go: () => void; menu: () => void };
 }): Match {
   const phases = timeline(o.lineup);
   const arena = $('arena');
@@ -158,9 +210,10 @@ export function runMatch(o: {
   // shared clock (Live Party) is never stopped from here.
   let heldMs = 0; // total time stood still so far
   let waitSince = -1; // the caller's clock when the current standstill began, or -1 while running
-  let waitFor: '' | 'ready' | 'retry' = '';
+  let waitFor: '' | 'ready' | 'retry' | 'start' = '';
   let readyFrom = Infinity; // ms into the intro from which a tap counts as "ready"
   let readyEl: HTMLElement | null = null;
+  let wordsDone = Infinity; // ms into the intro at which the last word is in and the instructions show
   let gateText = ''; // what the party READY prompt says now
   const ready: boolean[] = []; // rounds whose instructions have been tapped away
   const retried: boolean[] = []; // rounds that have used their free retry
@@ -176,7 +229,7 @@ export function runMatch(o: {
     waitSince = -1;
   };
   /** Stops the clock at `at` until a tap answers the card on screen. */
-  const hold = (why: 'ready' | 'retry', at: number) => {
+  const hold = (why: 'ready' | 'retry' | 'start', at: number) => {
     waitFor = why;
     freeze(at);
   };
@@ -206,9 +259,16 @@ export function runMatch(o: {
   let lastPing = 0;
   let shownScore = -1;
   const raceEl = $('race');
-  let racers: { name: string; you: boolean; el: HTMLElement; bar: HTMLElement; curve: number; at: number }[] = [];
+  let racers: { name: string; you: boolean; bot: boolean; el: HTMLElement; face: HTMLElement; mood: ActorMood; bar: HTMLElement; curve: number; at: number }[] = [];
   let raceShown = '';
   let raceLead = -1;
+  const countMs = o.countdown ?? TIMING.countdown;
+  let startShown = false;
+  let startArmed = false; // a press landed on the GET READY card; its release starts the run
+  // Until this moment (performance.now()) a tap on the instructions or the retry card does
+  // nothing: a thumb still mashing from the round, or the second half of a double tap that
+  // finished the shout, must not throw away the free retry or skip the how-to unread.
+  let deafUntil = 0;
 
   /**
    * The race strip: one cell per player, side by side, so nobody ever covers anybody.
@@ -234,10 +294,11 @@ export function runMatch(o: {
         const label = h('em', '', n.you ? 'YOU' : shortName(n.name, who.length > 4 ? 7 : 9));
         const text = h('span', 'txt');
         text.append(label, track);
-        el.append(avatar(n.name, { url: n.avatar, bot: n.bot }), text);
+        const face = avatar(n.name, { url: n.avatar, bot: n.bot });
+        el.append(face, text);
         if (n.rank) el.append(h('b', 'rank', `#${n.rank}`));
         // Ghost runs replay as a curve to their recorded score: some start fast, some finish strong.
-        return { name: n.name, you: n.you, el, bar, curve: 0.75 + (hashStr(n.name) % 60) / 100, at: -1 };
+        return { name: n.name, you: n.you, bot: n.bot, el, face, mood: 'idle' as ActorMood, bar, curve: 0.75 + (hashStr(n.name) % 60) / 100, at: -1 };
       });
       raceEl.replaceChildren(...racers.map((r) => r.el));
       raceLead = -1;
@@ -245,6 +306,7 @@ export function runMatch(o: {
     racers.forEach((r) => {
       r.at = -1;
       r.bar.style.transform = 'scaleX(0)';
+      if (r.bot && r.mood !== 'idle') react(r.face, (r.mood = 'idle'));
     });
   }
 
@@ -253,11 +315,19 @@ export function runMatch(o: {
     const row = h('div', 'versus');
     const them = o.rivals().slice(0, 3);
     if (!them.length) return row;
-    row.append(h('span', 'vs-title', them.some((r) => !r.bot) ? 'RACING TODAY’S PLAYERS' : 'RACING THE HOUSE BOTS'));
+    // Racing the day's leader is the headline: their name, big.
+    const top = them.find((r) => !r.bot && r.rank === 1);
+    if (top) {
+      const big = h('div', 'vs-top');
+      big.append(h('span', '', 'YOU ARE RACING'), h('b', '', `u/${shortName(top.name, 16)},`), h('span', '', 'TODAY’S #1'));
+      row.append(big);
+    } else row.append(h('span', 'vs-title', them.some((r) => !r.bot) ? 'RACING TODAY’S PLAYERS' : 'RACING THE REGULARS'));
     const line = h('div', 'vs-line');
     for (const r of them) {
       const cell = h('div', 'vs-cell');
-      cell.append(avatar(r.name, { url: r.avatar, bot: r.bot }), h('b', '', shortName(r.name, 12)), h('small', '', r.rank ? (r.rank === 1 ? '#1 today' : `#${r.rank} today`) : r.bot ? 'bot' : 'live'));
+      const face = avatar(r.name, { url: r.avatar, bot: r.bot });
+      if (r.bot) react(face, 'happy'); // nothing scored yet: the regulars fancy their chances
+      cell.append(face, h('b', '', shortName(r.name, 12)), h('small', '', r.rank ? (r.rank === 1 ? '#1 today' : `#${r.rank} today`) : r.bot ? 'bot' : 'live'));
       line.append(cell);
     }
     row.append(line);
@@ -269,6 +339,7 @@ export function runMatch(o: {
     const rivals = o.rivals();
     let best = 0;
     let lead = -1;
+    const you = Math.round(Math.max(0, Math.min(1000, mine)) / 5);
     for (const r of racers) {
       let v = mine;
       if (!r.you) {
@@ -282,6 +353,11 @@ export function runMatch(o: {
       if (at > best) {
         best = at;
         lead = racers.indexOf(r);
+      }
+      if (r.bot) {
+        // A house bot is shocked the moment you pass it, and pleased while it leads you.
+        const mood: ActorMood = you > at ? 'shock' : at > you ? 'happy' : r.mood;
+        if (mood !== r.mood) react(r.face, (r.mood = mood), mood === 'shock');
       }
       if (at === r.at) continue;
       r.at = at;
@@ -370,18 +446,26 @@ export function runMatch(o: {
     readyEl = o.gate
       ? h('div', 'ready', 'TAP WHEN READY')
       : o.paced && !ready[ph.round]
-        ? h('div', 'ready', 'TAP ANY BUTTON TO START')
+        ? h('div', 'ready', 'TAP TO START')
         : null;
     gateText = '';
     readyFrom = Infinity;
-    showCard(
-      'intro',
-      h('div', 'eyebrow', `ROUND ${ph.round + 1} OF ${o.lineup.length} · ${meta.title}`),
+    // One layout for every title card: the words at the top, the star and the prompt at the
+    // bottom, the middle left free.
+    const top = h('div', 'card-top');
+    top.append(
+      h('div', 'eyebrow', o.lineup.length > 1 ? `ROUND ${ph.round + 1} OF ${o.lineup.length}` : meta.title),
       shout,
       how,
-      legend,
-      ...(readyEl ? [readyEl] : [])
+      ...(legendWorthShowing(meta.labels) ? [legend] : [])
     );
+    const foot = h('div', 'card-foot');
+    const prompt = h('div', 'card-prompt');
+    if (readyEl) prompt.append(readyEl);
+    const cast = starOf(round.id);
+    const star = standee(cast.who, 'idle', 0.42, 'star');
+    foot.append(star.el, prompt);
+    showCard('intro', top, foot);
 
     const lead = 450;
     // Slow enough for a spoken word to fit in each beat.
@@ -401,22 +485,29 @@ export function runMatch(o: {
     spans.forEach((s, i) =>
       cues.push({
         at: lead + i * cadence,
-        show: () => s.classList.add('in'),
+        show: () => {
+          s.classList.add('in');
+          // The star pulls its face as the last word lands.
+          if (i === spans.length - 1) reactStandee(star, cast.mood === 'idle' ? 'happy' : cast.mood);
+        },
         sound: () => {
           sfx.slam(i);
-          fx.lights((['red', 'green', 'blue'] as FxColor[])[i % 3]);
-          o.pulsePad?.((i % 3) as Btn);
+          // All three pads light together on each word: a red, green, blue ripple would read
+          // as a sequence to copy.
+          fx.lights('gold');
+          ([0, 1, 2] as Btn[]).forEach((b) => o.pulsePad?.(b));
         },
       })
     );
+    wordsDone = lead + words.length * cadence + 120;
     cues.push({
-      at: lead + words.length * cadence + 120,
+      at: wordsDone,
       show: () => {
         how.classList.add('in');
         legend.classList.add('in');
         // From here the whole instruction is on screen: a tap means "got it, go".
         readyEl?.classList.add('in');
-        readyFrom = lead + words.length * cadence + 120;
+        readyFrom = wordsDone;
       },
     });
   }
@@ -536,39 +627,54 @@ export function runMatch(o: {
       // Next to nothing scored: the game did not click. Stop the clock and offer one free go.
       const legend = h('div', 'legend in');
       meta.labels.forEach((l, i) => legend.append(h('span', `c-${COLOR[i]}`, l)));
-      showCard(
-        'retry',
+      // The blinking box looks like a button, so it is one: the retry.
+      const again = h('div', 'ready in', 'TAP TO RETRY');
+      again.dataset.pad = '1';
+      const top = h('div', 'card-top');
+      top.append(
         h('div', 'eyebrow', meta.title),
         h('div', 'oops', 'NO WORRIES!'),
-        h('p', 'why', `Under ${RETRY_UNDER} points does not count the first time. Here is the idea again:`),
+        h('p', 'why', 'Free do-over.'),
         h('p', 'how in', meta.how),
-        legend,
-        h('div', 'ready in', 'ONE FREE RETRY')
+        ...(legendWorthShowing(meta.labels) ? [legend] : [])
       );
-      o.setPads(['KEEP SCORE', 'RETRY', 'RETRY']);
+      // The same star as on the title card, cheering the do-over on.
+      const foot = h('div', 'card-foot');
+      const prompt = h('div', 'card-prompt');
+      prompt.append(again);
+      foot.append(standee(starOf(round.id).who, 'happy', 0.42, 'star').el, prompt);
+      showCard('retry', top, foot);
+      o.setPads([`KEEP ${fmt(score)}`, 'RETRY', 'RETRY']);
       hud();
       hold('retry', ph.start + 1);
+      deafUntil = performance.now() + RETRY_DEAF_MS;
       return;
     }
+    // The pads go back to the game's own words (after a KEEP on the retry card they still say KEEP / RETRY).
+    o.setPads(meta.labels);
     const tr = tier(score);
     const num = h('div', 'round-score', '+0');
     const verdict = h('div', `rating t${tr}`, TIERS[tr]);
     const box = h('div', 'standings-box');
-    showCard('result', h('div', 'eyebrow', meta.title), num, verdict, box);
+    // OP watches the count, then reacts to the verdict as it stamps in.
+    const op = standee('op', 'peep', 0.24, 'judge');
+    const head = h('div', 'result-head');
+    head.append(op.el, num);
+    showCard('result', h('div', 'eyebrow', meta.title), head, verdict, box);
     hud();
-    const COUNT = 700;
     for (let i = 1; i <= 14; i++) {
       cues.push({
-        at: 100 + (COUNT * i) / 14,
+        at: 100 + (COUNT_MS * i) / 14,
         show: () => (num.textContent = `+${fmt(Math.round((score * i) / 14))}`),
         sound: () => score > 0 && sfx.tick(),
       });
     }
     cues.push({
-      at: 100 + COUNT + 120,
+      at: STAMP_AT,
       show: () => {
         verdict.classList.add('in');
         num.classList.add('landed');
+        reactStandee(op, TIER_MOOD[tr]);
       },
       sound: () => {
         sfx.result(tr - 1);
@@ -581,7 +687,7 @@ export function runMatch(o: {
       },
     });
     cues.push({
-      at: 100 + COUNT + 520,
+      at: STAMP_AT + 400,
       show: () => {
         box.replaceChildren(standings(o.me, scores, o.rivals(), ph.round + 1, o.avatar));
         box.classList.add('in');
@@ -783,9 +889,18 @@ export function runMatch(o: {
         carryOn();
       }
     }
+    if (waitFor === 'start') {
+      if (!startShown) showStart();
+      return;
+    }
     if (now() < 0) {
-      const n = Math.ceil(-now() / 1000);
+      const n = Math.min(3, Math.ceil(-now() / (countMs / 3)));
       if (n !== lastCount) {
+        if (!lastCount) {
+          // The race strip goes up now, not at the first GO, so the arena does not jump then.
+          lineUp();
+          $('hud-title').textContent = '';
+        }
         lastCount = n;
         sfx.count(n);
         showCard('count', h('div', 'eyebrow', 'GET READY'), h('div', 'count', String(n)), versus());
@@ -878,6 +993,40 @@ export function runMatch(o: {
     }
   }
 
+  /** Straight in: the one card before the run. Any tap (on release) starts the 3-2-1. */
+  function showStart() {
+    startShown = true;
+    lineUp();
+    $('hud-title').textContent = '';
+    const menuLink = h('button', 'menu-link no-pad', 'MENU');
+    menuLink.addEventListener('click', () => o.start?.menu());
+    showCard(
+      'count',
+      menuLink,
+      h('div', 'eyebrow', o.start?.eyebrow ?? 'TODAY’S RUSH'),
+      h('div', 'getready', 'GET READY'),
+      versus(),
+      h('div', 'ready in', 'TAP TO START')
+    );
+    card.classList.add('card-start');
+    o.setPads(['GO!', 'GO!', 'GO!']);
+    hud();
+  }
+
+  /** A tap while the shout is still landing: every word goes up at once and the instructions show. */
+  function finishWords(ph: Phase) {
+    const local = now() - ph.start;
+    for (const c of cues) if (c.at <= wordsDone) c.show?.();
+    cues = cues.filter((c) => c.at > wordsDone);
+    voice.hush();
+    sfx.slam(2);
+    deafUntil = performance.now() + READ_DEAF_MS;
+    // A solo clock jumps to where the words would have finished; a shared one cannot move,
+    // so there the READY prompt simply shows from now.
+    if (o.paced) heldMs -= Math.max(0, wordsDone - local);
+    else readyFrom = Math.min(readyFrom, local);
+  }
+
   function stop() {
     stopped = true;
     cancelAnimationFrame(raf);
@@ -917,9 +1066,14 @@ export function runMatch(o: {
 
   /** A tap on a card that is waiting (or about to wait) for one. True if it was used. */
   function answer(ph: Phase, b: Btn): boolean {
+    if (performance.now() < deafUntil && (ph.type === 'intro' || waitFor === 'retry')) return true;
     if (o.gate) {
       // Live Party: the tap says "I am ready"; the round goes when everyone has.
       const t = now();
+      if (ph.type === 'intro' && !ready[ph.round] && t - ph.start < readyFrom && t < ph.end - GO_MS) {
+        finishWords(ph);
+        return true;
+      }
       const shown = t - ph.start >= readyFrom || t >= ph.end - GO_MS;
       if (ph.type !== 'intro' || ready[ph.round] || !shown || t > ph.end - GO_MS) return false;
       ready[ph.round] = true;
@@ -927,6 +1081,10 @@ export function runMatch(o: {
       o.pulsePad?.(b);
       o.gate.ready(ph.round);
       waitAtGate(ph, t);
+      return true;
+    }
+    if (ph.type === 'intro' && !ready[ph.round] && waitFor !== 'ready' && now() - ph.start < readyFrom) {
+      finishWords(ph);
       return true;
     }
     if (ph.type === 'intro' && !ready[ph.round] && (waitFor === 'ready' || now() - ph.start >= readyFrom)) {
@@ -961,6 +1119,12 @@ export function runMatch(o: {
       enter(phases[p]);
       return true;
     }
+    if (o.paced && !waitFor && ph.type === 'result' && now() - ph.start >= STAMP_AT) {
+      // The verdict is in: a tap skips the rest of the result card.
+      sfx.press(b);
+      heldMs -= Math.max(0, ph.end - now());
+      return true;
+    }
     return false;
   }
 
@@ -971,6 +1135,20 @@ export function runMatch(o: {
       if (kind === 'press' && pause === 'paused') {
         sfx.press(b);
         resumeSoon();
+      }
+      return;
+    }
+    if (waitFor === 'start') {
+      // The GET READY card: the press is felt, the release starts the run. Sound can only be
+      // switched on by a finger lifting, so the 3-2-1 that follows is heard.
+      if (kind === 'press') {
+        startArmed = true;
+        o.pulsePad?.(b);
+      } else if (startArmed) {
+        startArmed = false;
+        resume();
+        mark();
+        o.start?.go();
       }
       return;
     }
@@ -998,6 +1176,8 @@ export function runMatch(o: {
     }
   }
 
+  // Straight in: the clock waits at the top of the 3-2-1 until the first tap.
+  if (o.start) hold('start', -countMs);
   raf = requestAnimationFrame(frame);
   return {
     done,
@@ -1005,6 +1185,14 @@ export function runMatch(o: {
     press: (b) => input('press', b),
     release: (b) => input('release', b),
     stageTaps: () => !(inst && phases[p]?.type === 'play' && GAME_META[o.lineup[phases[p].round].id].stageTaps === false),
+    tapAnywhere() {
+      if (stopped || pause) return false;
+      if (waitFor === 'start') return true;
+      const ph = phases[p];
+      if (!ph || !built || now() < 0) return false;
+      if (ph.type === 'intro') return (!!o.paced || !!o.gate) && !ready[ph.round];
+      return ph.type === 'result' && !!o.paced && !waitFor && now() - ph.start >= STAMP_AT;
+    },
     refresh() {
       const ph = phases[p];
       const box = card.querySelector('.standings-box.in');

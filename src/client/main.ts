@@ -8,10 +8,13 @@ import {
   type Rival,
 } from '../shared/api';
 import { GAME_IDS, GAME_META, GO_MS, MAX_TOTAL, ROUNDS, TIMING, botRounds, clampScore, dayKey, lineupFor, partyClock, prettyDay, roundsFromIds, untilNextDay, type Round } from '../shared/daily';
+import { FLAGS } from '../shared/flags';
 import { RUSH_POOL } from '../shared/schedule';
 import { ApiError, BACKOFF_MS, api, fmt } from './api';
-import { avatar, shortName } from './avatar';
-import { rating, runMatch, standings, type Match } from './engine';
+import { avatar, react, shortName } from './avatar';
+import { actor } from './kit/cast';
+import { castRow, starOf } from './stars';
+import { legendWorthShowing, rating, runMatch, standings, type Match } from './engine';
 import { createFx } from './fx';
 import { h, type Btn } from './games/common';
 import { settings } from './settings';
@@ -91,12 +94,20 @@ const held = [false, false, false];
 /** Shown on the menu so a tester can tell which build they are looking at. */
 const BUILD = 87;
 let dayLine = '';
+// The whole cast stands at the foot of the menu.
+$('menu-me').after(castRow());
+
 /** The menu's status line, with the audio state so "no sound" can be told apart by cause. */
 function paintStatus() {
-  // The audio state only shows when something is wrong with it.
+  if (dayLine) {
+    const day = document.getElementById('menu-day');
+    if (day && day.textContent !== dayLine) day.textContent = dayLine;
+  }
+  // The build number sits in a dim corner, out of the headline. The audio state only shows
+  // when something is wrong with it.
   const audio = sfx.debug();
-  const text = `${dayLine ? `${dayLine} · ` : ''}build ${BUILD}${/stalled|suspended|interrupted|audio:|session:/.test(audio) ? ` · ${audio}` : ''}`;
-  const el = document.getElementById('menu-day');
+  const text = `build ${BUILD}${/stalled|suspended|interrupted|audio:|session:/.test(audio) ? ` · ${audio}` : ''}`;
+  const el = document.getElementById('build');
   if (el && el.textContent !== text) el.textContent = text;
   // The "next Rush in…" countdown on the Rush card ticks down while the menu is open.
   if (screen === 'menu' && onMainMenu && init?.myRun) {
@@ -188,13 +199,19 @@ function pulsePad(b: Btn) {
 const fingers = new Map<number, Btn>();
 const stageEl = $('stage');
 
-/** Which pad a pointer event means: a pad or menu card, or (mid-round) a third of the stage. */
+const arenaEl = $('arena');
+
+/** Which pad a pointer event means: a pad or menu card, a card waiting for a tap, or (mid-round) a third of the stage. */
 function padAt(e: PointerEvent): Btn | null {
-  const el = (e.target as HTMLElement).closest<HTMLElement>('[data-pad]');
+  const target = e.target as HTMLElement;
+  const el = target.closest<HTMLElement>('[data-pad]');
   if (el) return Number(el.dataset.pad) as Btn;
+  if (screen !== 'play' || target.closest('.no-pad')) return null;
+  // A card that waits for a tap takes one anywhere on the arena, as the green pad.
+  if (arenaEl.contains(target) && match?.tapAnywhere()) return 1;
   // Things on the stage look tappable, so let them be: left, middle and right
   // thirds of the stage are the red, green and blue pads.
-  if (screen !== 'play' || !stageEl.contains(e.target as Node) || match?.stageTaps() === false) return null;
+  if (!stageEl.contains(target) || match?.stageTaps() === false) return null;
   const r = stageEl.getBoundingClientRect();
   return Math.max(0, Math.min(2, Math.floor(((e.clientX - r.left) / r.width) * 3))) as Btn;
 }
@@ -253,6 +270,8 @@ document.addEventListener('keyup', (e) => {
 
 function show(next: Screen) {
   screen = next;
+  openGear(false);
+  if (next !== 'menu') document.body.classList.remove('booting');
   for (const id of ['menu', 'arcade', 'lobby', 'play', 'final'] as const) $(id).hidden = id !== next;
 }
 
@@ -266,7 +285,19 @@ function toast(text: string) {
 }
 
 const SETTING_LABEL = { sound: 'SOUND', voice: 'VOICE', fx: 'FLASH' } as const;
-const settingEls = [...document.querySelectorAll<HTMLButtonElement>('#settings button')];
+const settingEls = [...document.querySelectorAll<HTMLButtonElement>('#settings button[data-set]')];
+// SOUND, VOICE, FLASH and the silent-mode hint wait behind one gear button.
+const gear = $<HTMLButtonElement>('gear');
+const gearPanel = $('settings-panel');
+function openGear(open: boolean) {
+  gearPanel.hidden = !open;
+  gear.setAttribute('aria-expanded', String(open));
+  gear.classList.toggle('on', open);
+}
+gear.addEventListener('click', () => openGear(gearPanel.hidden));
+document.addEventListener('pointerdown', (e) => {
+  if (!gearPanel.hidden && !$('settings').contains(e.target as Node)) openGear(false);
+});
 function paintSettings() {
   for (const el of settingEls) {
     const key = el.dataset.set as keyof typeof SETTING_LABEL;
@@ -304,6 +335,7 @@ function menu() {
     $('menu-lineup').replaceChildren(
       ...dailyLineup().map((r) => h('span', 'chip', GAME_META[r.id].title))
     );
+    $('menu-lineup').hidden = false;
     $('menu-me').textContent = init.streak > 0 ? `${init.streak}-day streak · best ${fmt(init.best)}` : '';
   }
   onMainMenu = true;
@@ -376,11 +408,35 @@ function practiceMenu() {
   wantRush = false;
   for (const el of document.querySelectorAll('.choice')) el.classList.remove('primary', 'done', 'wait', 'fail');
   $('menu-count').textContent = 'Practice never touches the leaderboard';
+  // Today's five are not what Random Five plays, so they are not shown here.
+  $('menu-lineup').hidden = true;
 }
 
 // ----------------------------------------------------------------- arcade
 
 let arcadeAt = 0;
+/** The level the arcade plays its games at (0 to 4; shown as 1 to 5), remembered on the device. */
+let arcadeLevel = (() => {
+  try {
+    const v = Number(localStorage.getItem('km_arcade_level'));
+    return Number.isInteger(v) && v >= 0 && v <= 4 && localStorage.getItem('km_arcade_level') !== null ? v : 2;
+  } catch {
+    return 2;
+  }
+})();
+function paintLevel() {
+  $('arcade-level').textContent = `LEVEL ${arcadeLevel + 1} OF 5`;
+}
+$('arcade-level').addEventListener('click', () => {
+  arcadeLevel = (arcadeLevel + 1) % 5;
+  try {
+    localStorage.setItem('km_arcade_level', String(arcadeLevel));
+  } catch {
+    /* kept for this visit only */
+  }
+  sfx.press(1);
+  paintLevel();
+});
 const best: Record<string, number> = (() => {
   try {
     return JSON.parse(localStorage.getItem('km_best') ?? '{}') ?? {};
@@ -399,7 +455,14 @@ function arcade() {
   $('arcade-title').textContent = meta.title;
   $('arcade-shout').replaceChildren(...meta.shout.split(/\s+/).map((w, i) => h('span', `c${i % 3}`, w)));
   $('arcade-how').textContent = meta.how;
+  // The game's star stands over its card, pulling the game's face, bobbing in two steps.
+  const star = starOf(id);
+  const bob = h('div', 'bob');
+  bob.append(actor(star.who, { mood: star.mood, px: 0.3 }).el);
+  $('arcade-star').replaceChildren(bob);
   $('arcade-legend').replaceChildren(...meta.labels.map((l, i) => h('span', `c-${['red', 'green', 'blue'][i]}`, l)));
+  $('arcade-legend').hidden = !legendWorthShowing(meta.labels);
+  paintLevel();
   $('arcade-best').textContent = best[id] !== undefined ? `Your best: ${fmt(best[id])}` : 'Not played yet';
   const step = (d: number) => () => {
     arcadeAt += d;
@@ -412,9 +475,10 @@ $('arcade-back').addEventListener('click', () => menu());
 async function arcadePlay(id: string) {
   show('play');
   const seed = Math.floor(Math.random() * 2 ** 31);
-  const startAt = Date.now() + TIMING.countdown;
+  const startAt = Date.now() + TIMING.soloCountdown;
   match = runMatch({
-    lineup: [{ id, level: 2, seed }],
+    lineup: [{ id, level: arcadeLevel, seed }],
+    countdown: TIMING.soloCountdown,
     clock: () => Date.now() - startAt,
     me: myName(),
     sub: init?.subreddit,
@@ -448,9 +512,11 @@ const params = new URLSearchParams(location.search);
 /** Added to a round's content seed for each fresh start of the day's run after the first. */
 const ATTEMPT_SALT = 104729;
 
-async function solo(kind: 'daily' | 'practice', lineup: Round[], rivals: Rival[]) {
+async function solo(kind: 'daily' | 'practice', lineup: Round[], rivals: Rival[], straight = false) {
   show('play');
-  const startAt = Date.now() + TIMING.countdown;
+  const startAt = Date.now() + TIMING.soloCountdown;
+  /** When the 3-2-1 ends; it moves on while a GET READY card waits for its tap. */
+  let goAt = startAt;
   const scored = kind === 'daily' && !offline;
   // The day's run begun again (the app was reopened part-way through) is dealt afresh, so the
   // first try cannot be used as a peek. The server counts the starts.
@@ -479,14 +545,20 @@ async function solo(kind: 'daily' | 'practice', lineup: Round[], rivals: Rival[]
     autoplay: kind === 'practice' && params.has('autoplay') ? { press, release } : undefined,
     paced: !(kind === 'practice' && params.has('autoplay')),
     onRound: (done) => kind === 'daily' && track.round(done.length, lineup.length, lineup[done.length - 1].id, done[done.length - 1]),
+    countdown: TIMING.soloCountdown,
+    start: straight ? { eyebrow: dayName(), go: () => begin(), menu: () => leaveStart(mine) } : undefined,
   });
-  if (kind === 'daily') track.start();
-  else track.did('practice_start');
   const mine = match;
-  // Tell the server the countdown has begun. Nothing waits on the answer and a failure
-  // changes nothing. An answer that comes while the countdown is still up can still re-deal:
-  // no round has been built yet.
-  if (scored) api.start().then((res) => Date.now() < startAt && match === mine && deal(res?.attempt), () => undefined);
+  function begin() {
+    goAt = Date.now() + TIMING.soloCountdown;
+    if (kind === 'daily') track.start();
+    else track.did('practice_start');
+    // Tell the server the countdown has begun. Nothing waits on the answer and a failure
+    // changes nothing. An answer that comes while the countdown is still up can still re-deal:
+    // no round has been built yet.
+    if (scored) api.start().then((res) => Date.now() < goAt && match === mine && deal(res?.attempt), () => undefined);
+  }
+  if (!straight) begin();
   const rounds = await mine.done;
   if (match !== mine) return;
   match = null;
@@ -500,7 +572,7 @@ async function solo(kind: 'daily' | 'practice', lineup: Round[], rivals: Rival[]
   if (!init) return menu();
   const title = `TODAY’S RUSH · ${prettyDay(init.day)}`;
   if (offline) {
-    final({ kind: title, lineup, rounds, total, badges: ['Demo: play it again any time'], raced: rivals, boardTitle: 'You vs the house bots', board: standings(myName(), rounds, rivals, rounds.length, init?.avatar) });
+    final({ kind: title, lineup, rounds, total, badges: ['Demo: play it again any time'], raced: rivals, boardTitle: 'You vs the regulars', board: standings(myName(), rounds, rivals, rounds.length, init?.avatar) });
     return;
   }
   if (!init.username) {
@@ -522,6 +594,25 @@ async function solo(kind: 'daily' | 'practice', lineup: Round[], rivals: Rival[]
 }
 
 const dailyLineup = (): Round[] => (init ? roundsFromIds(init.day, init.lineup) : []);
+
+/** The day's name for the GET READY card: "RUSH #12 · MOD MONDAY", or the date when the day has no name. */
+function dayName(): string {
+  if (!init) return 'TODAY’S RUSH';
+  if (!init.theme) return `TODAY’S RUSH · ${prettyDay(init.day)}`.toUpperCase();
+  return `${init.number ? `RUSH #${init.number} · ` : ''}${init.theme.name}`.toUpperCase();
+}
+
+/** The GET READY card's MENU link: the run has not begun, so it is simply put away. */
+function leaveStart(m: Match) {
+  if (match !== m) return;
+  m.stop();
+  match = null;
+  menu();
+}
+
+/** Straight in: today's run is unplayed, so the game opens on GET READY rather than the menu. */
+const straightIn = () =>
+  FLAGS.straightIn && !!init && !init.myRun && init.isToday && !['menu', 'games', 'autoplay'].some((k) => params.has(k));
 
 // ---- a run the server does not have yet
 // It is written down before it is sent and crossed out when the server has answered, so a
@@ -643,7 +734,7 @@ function showDaily(lineup: Round[], raced: Rival[], announce: boolean) {
   paintDailyBits();
 }
 
-function daily() {
+function daily(straight = false) {
   if (!init) {
     // The day has not arrived yet. Remember the tap, say so on the row, and (if the last
     // try gave up) try again now.
@@ -653,7 +744,7 @@ function daily() {
     return;
   }
   if (init.myRun) return showDaily(dailyLineup(), init.rivals, false);
-  void solo('daily', dailyLineup(), init.rivals);
+  void solo('daily', dailyLineup(), init.rivals, straight);
 }
 
 function practice() {
@@ -691,7 +782,10 @@ function raceRecap(total: number, rivals: Rival[]): HTMLElement {
   for (const r of them) {
     const won = total > sum(r);
     const cell = h('div', `vs-cell ${won ? 'won' : 'lost'}`);
-    cell.append(avatar(r.name, { url: r.avatar, bot: r.bot }), h('b', '', shortName(r.name, 12)), h('small', '', `${won ? 'beaten' : 'ahead'} · ${fmt(sum(r))}`));
+    const face = avatar(r.name, { url: r.avatar, bot: r.bot });
+    // The regulars take it personally: sad when beaten, smug when they stayed ahead.
+    if (r.bot) react(face, won ? 'sad' : 'happy');
+    cell.append(face, h('b', '', shortName(r.name, 12)), h('small', '', `${won ? 'beaten' : 'ahead'} · ${fmt(sum(r))}`));
     line.append(cell);
   }
   // The rivals are the day's leader and the middle of the board, so the race says where you stand.
@@ -1036,10 +1130,12 @@ function setLink(next: typeof link) {
 function landed() {
   const go = wantRush;
   wantRush = false;
+  document.body.classList.remove('booting');
   // Somewhere else by now (the practice menu, the arcade, a run): leave the player there.
   if (screen !== 'menu' || !onMainMenu) return;
   // Already played today: open on the result card, with its next steps, not the menu.
   if (go || (init?.myRun && !params.has('menu'))) daily();
+  else if (straightIn()) daily(true);
   else menu();
 }
 
@@ -1093,4 +1189,10 @@ async function connect(quiet = false) {
 }
 
 menu();
+// Straight in may be on its way: the menu is kept out of sight until the day arrives (or for a
+// moment at most), so it does not flash up and vanish.
+if (FLAGS.straightIn && !['menu', 'games', 'autoplay'].some((k) => params.has(k))) {
+  document.body.classList.add('booting');
+  window.setTimeout(() => document.body.classList.remove('booting'), 1500);
+}
 void connect();
