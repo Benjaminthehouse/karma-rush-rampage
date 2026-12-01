@@ -1,7 +1,7 @@
 // Rules check for src/server/core.ts on an in-memory store: `npm test`.
 import assert from 'node:assert/strict';
-import { getInit, markDealt, partyBeat, partyReady, partyScore, partyStart, postDay, postTitle, runDay, setAvatar, submitRun, type Store } from '../src/server/core';
-import { GAME_IDS, GAME_META, GO_MS, READY_WAIT, ROUNDS, TIMING, dayDraw, dayKey, goTimes, lineupFor, matchLength, partyClock, roundsFromIds, timeline } from '../src/shared/daily';
+import { getInit, markDealt, partyBeat, partyReady, partyScore, partyStart, postClock, postDay, postTitle, runDay, setAvatar, submitRun, type Store } from '../src/server/core';
+import { GAME_IDS, GAME_META, GO_MS, READY_WAIT, ROUNDS, TIMING, dayDraw, dayKey, goTimes, lineupFor, matchLength, mulberry32, partyClock, roundsFromIds, timeline } from '../src/shared/daily';
 import { FAMILY, FEATURED, NEVER_TOGETHER, PACKS, RUSH_POOL, THEMES, clash, familyOf, rushNumber, teamOf, themeFor, type FeaturedEntry } from '../src/shared/schedule';
 
 function memory(): Store {
@@ -344,6 +344,18 @@ assert.equal(familyOf('deepfry'), 'deepfry', 'a game that is not listed is its o
   const f = memory();
   await f.hSet('lineups', { [days[0]]: JSON.stringify(dealt) });
   assert.deepEqual((await getInit(f, { username: null, day: days[0], today: days[0], now: 0 })).lineup, dealt, 'a frozen day is returned unchanged');
+  // What is stored for a day cannot be read (not JSON, not a list, not five): the day is dealt again and stored properly.
+  for (const junk of ['not json', 'null', '{"ids":[]}', '["upvote","slashs"]', '']) {
+    const j = memory();
+    await j.hSet('lineups', { [days[0]]: junk });
+    const lineup = (await getInit(j, { username: null, day: days[0], today: days[0], now: 0 })).lineup;
+    assert.deepEqual(lineup, today(days[0]), `stored ${JSON.stringify(junk)}: the day was not dealt again`);
+    assert.deepEqual(JSON.parse((await j.hGet('lineups', days[0]))!), lineup, 'and what is stored now can be read');
+  }
+  // The same for the days before it: an unreadable yesterday is simply no yesterday.
+  const y = memory();
+  await y.hSet('lineups', { '2027-05-01': '{broken', '2027-05-02': JSON.stringify(['upvote', 'slashs']) });
+  assertDay('2027-05-03', (await getInit(y, { username: null, day: '2027-05-03', today: '2027-05-03', now: 0 })).lineup);
 }
 
 // ---- how a hand-picked slot resolves: first choice, else its fallback, else the normal draw
@@ -419,6 +431,65 @@ assert.equal(familyOf('deepfry'), 'deepfry', 'a game that is not listed is its o
   console.log('daily draw: the pack gives way first, then the two-day window, then kind; family, never-together and timing slots never do');
 }
 
+// ---- the order holds for the whole day, not just slot by slot: small pools, checked against every line-up they allow
+{
+  const week = daysFrom('2027-03-01', 7); // far from the hand-picked days
+  const rng = mulberry32(20261208);
+  const roll = (n: number) => Math.floor(rng() * n);
+  /** Is there any line-up that keeps the rules that never give way, plus the ones asked for? */
+  const possible = (pool: string[], pack: string[], recent: string[], keep: { window?: boolean; kind?: boolean; pack?: boolean }) => {
+    const ids: string[] = [];
+    const fill = (): boolean => {
+      const at = ids.length;
+      if (at === ROUNDS) return !keep.pack || ids.filter((id) => pack.includes(id)).length === 2;
+      for (const id of pool) {
+        if (ids.some((other) => clash(other, id)) || (at > 2 && kindOf(id) === 'timing')) continue;
+        if (pack.includes(id) && ids.filter((other) => pack.includes(other)).length >= 2) continue;
+        if (keep.window && recent.includes(id)) continue;
+        if (keep.kind && (ids.filter((other) => kindOf(other) === kindOf(id)).length >= 2 || (at > 0 && kindOf(ids[at - 1]) === kindOf(id)))) continue;
+        ids.push(id);
+        if (fill()) return true;
+        ids.pop();
+      }
+      return false;
+    };
+    return fill();
+  };
+  const tally = { pools: 0, short: 0, pack: 0, window: 0, kind: 0 };
+  for (let i = 0; i < 1500; i++) {
+    const from = i % 2 ? RUSH_POOL : GAME_IDS;
+    const pool = [...new Set(Array.from({ length: 5 + roll(8) }, () => from[roll(from.length)]))];
+    const exclude = pool.filter(() => rng() < 0.3);
+    const day = week[roll(7)];
+    const pack = packOf(day);
+    const d = dayDraw(`exact-${i}`, pool, { day, exclude });
+    const about = `${day} pool ${pool} exclude ${exclude}: ${JSON.stringify(d)}`;
+    tally.pools++;
+    if (d.ids.length < ROUNDS) {
+      assert.ok(!possible(pool, pack, exclude, {}), `came back short though five games fit: ${about}`);
+      tally.short++;
+      continue;
+    }
+    assertDay(day, d.ids, pool);
+    const fromPack = d.ids.filter((id) => pack.includes(id)).length;
+    assert.ok(fromPack <= 2, `more than two from the pack: ${about}`);
+    // What the draw says it gave up is what it gave up.
+    assert.deepEqual([d.pack, d.window, d.kind === 0], [fromPack < 2, d.ids.filter((id) => exclude.includes(id)).length, kindRuleHolds(d.ids)], about);
+    // Kind gives way only when no line-up keeps it, even with the window open.
+    assert.equal(d.kind > 0, !possible(pool, pack, exclude, { kind: true }), `kind: ${about}`);
+    // The window gives way only when no line-up keeps it together with kind. (Where kind has
+    // to give, the fewest breaks of kind come first, whatever that costs the window.)
+    if (!d.kind) assert.equal(d.window > 0, !possible(pool, pack, exclude, { window: true, kind: true }), `window: ${about}`);
+    // The pack gives way first: it is short only when no line-up keeps everything else and has two from it.
+    if (!d.window && !d.kind) assert.equal(d.pack, !possible(pool, pack, exclude, { window: true, kind: true, pack: true }), `pack: ${about}`);
+    tally.pack += Number(d.pack);
+    tally.window += Number(d.window > 0);
+    tally.kind += Number(d.kind > 0);
+  }
+  assert.ok(tally.short && tally.window && tally.kind, `the small pools did not stretch the rules: ${JSON.stringify(tally)}`);
+  console.log(`daily draw: ${tally.pools} small pools against every line-up they allow: nothing given up that could be kept (pack short ${tally.pack}, window ${tally.window}, kind ${tally.kind}, no five at all ${tally.short})`);
+}
+
 // ---- 430 days in a row through the server: every day keeps the rules
 {
   const s = memory();
@@ -471,6 +542,7 @@ assert.equal(familyOf('deepfry'), 'deepfry', 'a game that is not listed is its o
   assert.deepEqual([old.number, old.theme?.name, old.tomorrow?.name, old.isToday], [14, 'Mod Monday', 'Lurker Sunday', false]);
   assert.equal(postTitle('2026-12-14', ['A', 'B', 'C', 'D', 'E']), 'Karma Rush #14 · Mod Monday: A · B · C · D · E');
   assert.equal(postTitle('2026-12-01', titles(monday.lineup).split(' · ')).split(': ')[0], 'Karma Rush #1 · Troll Tuesday');
+  assert.equal(postTitle('2026-12-14', []), 'Karma Rush #14 · Mod Monday', 'a title without its games is still a title');
 }
 
 // ---- the always-on post: no day stamped on it, so it is today's Rush every time it is opened
@@ -481,9 +553,13 @@ assert.equal(familyOf('deepfry'), 'deepfry', 'a game that is not listed is its o
     assert.equal(postDay(data, today1), today1, `postData ${JSON.stringify(data)} is today's Rush`);
     assert.equal(postDay(data, today2), today2);
   }
+  const at = (day: string, clock: string) => Date.parse(`${day}T${clock}Z`);
+  // One reading of the clock decides the whole request: the last millisecond of Monday is Monday throughout.
+  assert.deepEqual(postClock(undefined, at(today1, '23:59:59.999')), { now: at(today1, '23:59:59.999'), today: today1, day: today1 });
+  assert.deepEqual(postClock({}, at(today2, '00:00:00.000')), { now: at(today2, '00:00:00.000'), today: today2, day: today2 });
+  assert.deepEqual(postClock({ day: today1 }, at(today2, '00:00:00.000')), { now: at(today2, '00:00:00.000'), today: today2, day: today1 }, 'a stamped post keeps its day');
   const s = memory();
   const post = 't3_always';
-  const at = (day: string, clock: string) => Date.parse(`${day}T${clock}Z`);
   const open = async (name: string, now: number) => {
     const today = dayKey(new Date(now));
     const init = await getInit(s, { username: name, day: postDay(undefined, today), today, now });
@@ -542,6 +618,26 @@ assert.equal(familyOf('deepfry'), 'deepfry', 'a game that is not listed is its o
   assert.equal(await runDay(s, post, 'ann', '2026-12-18', at('2026-12-18', '12:00:00')), '2026-12-18');
   assert.equal(await runDay(s, post, 'nobody', today3, noon3), today3);
   assert.equal(await runDay(s, post, null, today3, noon3), today3);
+  // The app says which day's five it played: today or yesterday is taken at its word, whatever was worked out.
+  assert.equal(await runDay(s, post, 'ann', today3, noon3, today3), today3, 'ann was last dealt Tuesday, and says she played Wednesday');
+  assert.equal(await runDay(s, post, 'eve', today3, noon3, today2), today2, 'eve was dealt Wednesday long ago, and says this run is Tuesday\'s');
+  assert.equal(await runDay(s, post, null, today3, at(today3, '00:00:05'), today3), today3);
+  // A day that is neither, or no day at all, is not taken: the run is worked out as before.
+  for (const said of ['2026-12-01', '2026-12-17', 'today', '', 16, null, { day: today2 }]) {
+    assert.equal(await runDay(s, post, 'eve', today3, noon3, said), today3, `said ${JSON.stringify(said)}`);
+    assert.equal(await runDay(s, post, 'ann', today3, noon3, said), today2, `said ${JSON.stringify(said)}`);
+  }
+  // Two requests either side of midnight, answered out of order: the later day stands, so fay's run counts for it.
+  await open('fay', at(today2, '12:00:00'));
+  await markDealt(s, post, 'fay', today3, at(today3, '00:00:00.100'));
+  await markDealt(s, post, 'fay', today2, at(today2, '23:59:59.900'));
+  assert.equal(await runDay(s, post, 'fay', today3, at(today3, '00:03:00')), today3);
+  // What is remembered about a player cannot be read: the run counts for today.
+  await s.hSet(`dealt:${post}`, { gus: '{broken', hal: '7', ida: JSON.stringify({ d: 20261215 }), jo: JSON.stringify({ d: 'zzz', t: 1 }) });
+  for (const name of ['gus', 'hal', 'ida', 'jo']) assert.equal(await runDay(s, post, name, today3, noon3), today3);
+  // A note that is not a day does not hold the next one back.
+  await markDealt(s, post, 'jo', today2, at(today2, '23:59:00'));
+  assert.equal(await runDay(s, post, 'jo', today3, at(today3, '00:02:00')), today2);
   console.log('always-on post: today on every open; a run that straddles midnight keeps its day');
 }
 

@@ -26,6 +26,7 @@ import {
   partyReady,
   partyScore,
   partyStart,
+  postClock,
   postDay as dayOfPost,
   postTitle,
   runDay,
@@ -44,13 +45,13 @@ app.use(express.json());
 const router = express.Router();
 
 /**
- * The day this post shows: the one stamped on it at creation. The always-on post has no
- * stamp, so every time it is opened it is the current UTC day's Rush: that day's five and
- * that day's board.
+ * The clock for one request, read once: the time, today's UTC day, and the day this post
+ * shows. That is the day stamped on the post at creation. The always-on post has no stamp,
+ * so every time it is opened it is the current UTC day's Rush: that day's five and that
+ * day's board.
  */
-function postDay(): string {
-  return dayOfPost(context.postData, dayKey());
-}
+type Clock = ReturnType<typeof postClock>;
+const clock = (): Clock => postClock(context.postData, Date.now());
 
 /** The always-on post's id, when this is it and a run on it may keep the day it was dealt. */
 function alwaysOn(): string | null {
@@ -58,11 +59,20 @@ function alwaysOn(): string | null {
   return FLAGS.midnightRun && !stamped ? (context.postId ?? null) : null;
 }
 
-/** The day a run handed in on this post counts for: on the always-on post a run that straddles 00:00 UTC keeps its day. */
-async function runDayHere(name: string | null): Promise<string> {
+/**
+ * The day a run handed in on this post counts for: on the always-on post a run that straddles
+ * 00:00 UTC keeps its day. `played` is the day the app says the run was dealt on, when it says.
+ */
+async function runDayHere(name: string | null, at: Clock, played?: unknown): Promise<string> {
   const post = alwaysOn();
-  const now = Date.now();
-  return post ? runDay(store, post, name, dayKey(new Date(now)), now) : postDay();
+  if (!post) return at.day;
+  try {
+    return await runDay(store, post, name, at.today, at.now, played);
+  } catch (err) {
+    // Not knowing which five this player was dealt must never cost them the run: it counts for today.
+    console.error('could not read what this player was dealt, filing the run under today', err);
+    return at.today;
+  }
 }
 
 async function username(): Promise<string | null> {
@@ -101,12 +111,15 @@ router.get(
   '/api/init',
   route(async (_req, res) => {
     const name = await username();
-    const day = postDay();
     await rememberAvatar(name);
-    const now = Date.now();
-    const init = await getInit(store, { username: name, day, today: dayKey(), now });
+    const { now, today, day } = clock();
+    const init = await getInit(store, { username: name, day, today, now });
     const post = alwaysOn();
-    if (name && post) await markDealt(store, post, name, day, now);
+    if (name && post) {
+      // The note only settles a run handed in across midnight (without it the run counts for
+      // today), so failing to write it must not fail the player's day.
+      await markDealt(store, post, name, day, now).catch((err) => console.error('could not note what this player was dealt', err));
+    }
     res.json({
       ...init,
       subreddit: context.subredditName,
@@ -124,18 +137,20 @@ router.post(
       res.status(400).json({ status: 'error', message: 'Bad rounds' });
       return;
     }
+    const at = clock();
     const name = await username();
-    const day = await runDayHere(name);
-    const out = await submitRun(store, { username: name, day, today: dayKey(), rounds });
+    const day = await runDayHere(name, at, (req.body as { day?: unknown })?.day);
+    const out = await submitRun(store, { username: name, day, today: at.today, rounds });
     if (out.saved && name) {
       await push<FeedMessage>(feedChannel(day), { t: 'score', name, total: out.total });
-      // A player who wears the flair gets it refreshed with their new streak and best.
-      if (await wantsFlair(store, name)) {
-        try {
+      // A player who wears the flair gets it refreshed with their new streak and best. The run
+      // is saved by now: nothing about the flair may turn the answer into a failure.
+      try {
+        if (await wantsFlair(store, name)) {
           await reddit.setUserFlair({ subredditName: context.subredditName, username: name, text: streakFlair(out.streak, out.best) });
-        } catch (err) {
-          console.error('flair refresh failed', err);
         }
+      } catch (err) {
+        console.error('flair refresh failed', err);
       }
     }
     res.json(out);
@@ -144,23 +159,24 @@ router.post(
 
 // ------------------------------------------------- result card: community
 
-const social = (fn: (name: string) => Promise<SocialResponse>) =>
-  route(async (_req, res) => {
+const social = (fn: (name: string, req: Request) => Promise<SocialResponse>) =>
+  route(async (req, res) => {
     const name = await username();
     if (!name) {
       res.json({ ok: false, message: 'Log in to do that' } satisfies SocialResponse);
       return;
     }
-    res.json(await fn(name));
+    res.json(await fn(name, req));
   });
 
 /** Posts the player's score under the day's post: as them where Reddit allows it, else from the app. */
 router.post(
   '/api/share',
-  social(async (name) => {
-    const day = await runDayHere(name);
+  social(async (name, req) => {
+    const at = clock();
+    const day = await runDayHere(name, at, (req.body as { day?: unknown } | undefined)?.day);
     const post = context.postId;
-    const init = await getInit(store, { username: name, day, today: dayKey(), now: Date.now() });
+    const init = await getInit(store, { username: name, day, today: at.today, now: at.now });
     const text = shareText(init, (id) => GAME_META[id]?.title ?? id);
     if (!post || !text) return { ok: false, message: 'Play today’s run first' };
     if (await hasShared(store, day, name)) return { ok: true, message: 'Already posted' };
@@ -193,7 +209,7 @@ router.post(
 router.post(
   '/api/flair',
   social(async (name) => {
-    const init = await getInit(store, { username: name, day: postDay(), today: dayKey(), now: Date.now() });
+    const init = await getInit(store, { username: name, ...clock() });
     const text = streakFlair(init.streak, init.best);
     await reddit.setUserFlair({ subredditName: context.subredditName, username: name, text });
     await markFlair(store, name);
@@ -263,7 +279,11 @@ async function createDailyPost(): Promise<{ id: string; created: boolean }> {
   const day = dayKey();
   const existing = await redis.get(`post:${day}`);
   if (existing) return { id: existing, created: false };
-  const games = (await dayLineupTitles(day));
+  // A line-up that cannot be read must not cost the day its post: the title then goes without the games.
+  const games = await dayLineupTitles(day).catch((err) => {
+    console.error(`could not read the line-up of ${day} for the post title`, err);
+    return [] as string[];
+  });
   const title = postTitle(day, games);
   const post = await reddit.submitCustomPost({
     subredditName: context.subredditName,
@@ -307,8 +327,12 @@ const lockKey = (what: string) => `postlock:${what}`;
  */
 async function claimPost(what: string): Promise<boolean> {
   const mine = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  // A set that loses the race may come back empty or may throw: either way, whose mark is
+  // on the lock afterwards is what decides.
+  await redis.set(lockKey(what), mine, { nx: true, expiration: new Date(Date.now() + 60_000) }).catch((err) => {
+    console.error(`could not write the post lock for ${what}`, err);
+  });
   try {
-    await redis.set(lockKey(what), mine, { nx: true, expiration: new Date(Date.now() + 60_000) });
     const held = await redis.get(lockKey(what));
     return !held || held === mine;
   } catch (err) {
@@ -317,8 +341,9 @@ async function claimPost(what: string): Promise<boolean> {
   }
 }
 
-/** False only when the post is plainly gone (removed or deleted). A lookup that fails keeps the post. */
+/** False only when the post is plainly gone (removed or deleted), or what is stored is not a post id. A lookup that fails keeps the post. */
 async function stillUp(id: string): Promise<boolean> {
+  if (!/^t3_[a-z0-9]+$/i.test(id)) return false;
   try {
     const post = await reddit.getPostById(id as `t3_${string}`);
     return !(post.removed || ['deleted', 'moderator', 'author'].includes(post.removedByCategory ?? ''));
@@ -349,7 +374,7 @@ async function evergreenPost(): Promise<{ id: string | null; created: boolean }>
         text: `Karma Rush Rampage: five rapid-fire three-button rounds, a new five every day at 00:00 UTC, one shot at the daily leaderboard. ${HOW_TO_OPEN}`,
       },
     });
-    await redis.set(EVERGREEN, post.id);
+    await remember(EVERGREEN, post.id);
     return { id: post.id, created: true };
   } catch (err) {
     // Let the next tap try again at once.
@@ -358,10 +383,36 @@ async function evergreenPost(): Promise<{ id: string | null; created: boolean }>
   }
 }
 
+/**
+ * Writes down a post that now exists, trying three times. Should it still fail, the post is
+ * returned all the same (it is up, and the moderator is taken to it); the lock stays for its
+ * minute so a second tap does not make another straight away.
+ */
+async function remember(key: string, id: string) {
+  for (let tries = 1; ; tries++) {
+    try {
+      await redis.set(key, id);
+      return;
+    } catch (err) {
+      console.error(`could not store ${key} = ${id} (try ${tries})`, err);
+      if (tries >= 3) return;
+    }
+  }
+}
+
 router.post(
   '/internal/menu/post-evergreen',
   route(async (_req, res) => {
-    const { id, created } = await evergreenPost();
+    let made: Awaited<ReturnType<typeof evergreenPost>>;
+    try {
+      made = await evergreenPost();
+    } catch (err) {
+      // The moderator gets a sentence, not a bare failure.
+      console.error('could not create the always-on post', err);
+      res.json({ showToast: 'Could not create the always-on post. Try again in a moment.' });
+      return;
+    }
+    const { id, created } = made;
     if (!id) {
       res.json({ showToast: 'The always-on post is being created. Try again in a minute.' });
       return;

@@ -49,7 +49,7 @@ const user = (req: express.Request) => /(?:^|;\s*)u=([\w-]+)/.exec(req.headers.c
 // `?day=2026-12-08` makes that browser's mock think it is that UTC day, to look at a day before it comes.
 const today = (req: express.Request) => /(?:^|;\s*)day=(\d{4}-\d{2}-\d{2})/.exec(req.headers.cookie ?? '')?.[1] ?? dayKey();
 /** The day a run handed in now counts for: as on the real always-on post, one dealt before midnight keeps its day. */
-const runDayOf = (req: express.Request) => (FLAGS.midnightRun ? runDay(store, POST, user(req), today(req), Date.now()) : today(req));
+const runDayOf = (req: express.Request) => (FLAGS.midnightRun ? runDay(store, POST, user(req), today(req), Date.now(), req.body?.day) : today(req));
 app.use((req, res, next) => {
   const cookies: string[] = [];
   if (typeof req.query.u === 'string') cookies.push(`u=${req.query.u.replace(/[^\w-]/g, '')}; Path=/`);

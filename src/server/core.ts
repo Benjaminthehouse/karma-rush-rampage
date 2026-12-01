@@ -131,10 +131,13 @@ async function dayLineup(store: Store, day: string): Promise<string[]> {
   let ids = lineupFor(day, RUSH_POOL, { day, exclude }).map((r) => r.id);
   // Only a pool too small for the rules that never give way comes back short: deal that day plainly.
   if (ids.length < ROUNDS) ids = lineupFor(day, RUSH_POOL).map((r) => r.id);
-  if (saved) await store.hSet('lineups', { [day]: JSON.stringify(ids) });
-  else await store.hSetNX('lineups', day, JSON.stringify(ids));
   // Two people opening a new day at the same moment both get whichever deal was stored first.
-  return storedLineup(await store.hGet('lineups', day)) ?? ids;
+  await store.hSetNX('lineups', day, JSON.stringify(ids));
+  const first = storedLineup(await store.hGet('lineups', day));
+  if (first) return first;
+  // Something is stored for the day and it cannot be read (even an empty value): replace it, so the day is frozen from here on.
+  await store.hSet('lineups', { [day]: JSON.stringify(ids) });
+  return ids;
 }
 
 /** The UTC day after a `YYYY-MM-DD` day. */
@@ -146,6 +149,16 @@ export function postDay(postData: unknown, today: string): string {
   return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(`${d}T00:00:00Z`)) ? d : today;
 }
 
+/**
+ * One reading of the clock for a whole request: the time, the UTC day it falls on and the
+ * day the post shows. Read once, so a request that arrives at 23:59:59.99 cannot be one day
+ * for its line-up and the next for its streak.
+ */
+export function postClock(postData: unknown, now: number): { now: number; today: string; day: string } {
+  const today = dayKey(new Date(now));
+  return { now, today, day: postDay(postData, today) };
+}
+
 // The always-on post changes day at 00:00 UTC under whoever has it open. What each player
 // was last dealt there is remembered, so a run dealt before midnight and handed in after it
 // is filed under the five it was played on, not on the new day's board.
@@ -154,32 +167,42 @@ const dealtKey = (post: string) => `dealt:${post}`;
 /** No run is shorter than this: five rounds of at least six seconds each. */
 const MIN_RUN_MS = ROUNDS * 6000;
 
+const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
 function parseDealt(raw: string | undefined | null): Dealt | null {
   try {
     const v = raw ? JSON.parse(raw) : null;
-    if (v && typeof v.d === 'string') return { d: v.d, t: Number(v.t) || 0, ...(typeof v.p === 'string' ? { p: v.p } : {}) };
+    // Only a real day counts: anything else would stop the note from ever moving forward.
+    if (v && isDay(v.d)) return { d: v.d, t: Number(v.t) || 0, ...(isDay(v.p) ? { p: v.p } : {}) };
   } catch {
     /* fall through: nothing remembered */
   }
   return null;
 }
 
-/** Notes that this player has just been shown `day`'s five on this post: when it first happened, and what they had before. */
+/**
+ * Notes that this player has just been shown `day`'s five on this post: when it first happened,
+ * and what they had before. The note only ever moves forward: two requests either side of
+ * midnight that are answered out of order leave the later day standing.
+ */
 export async function markDealt(store: Store, post: string, name: string, day: string, now: number) {
   const last = parseDealt(await store.hGet(dealtKey(post), name));
-  if (last?.d === day) return;
+  if (last && last.d >= day) return;
   const next: Dealt = { d: day, t: now, ...(last ? { p: last.d } : {}) };
   await store.hSet(dealtKey(post), { [name]: JSON.stringify(next) });
 }
 
 /**
- * The day a run handed in on an unstamped post counts for. It is yesterday when the run
- * cannot be today's: it arrives too soon after midnight to have been played since, or
- * yesterday's five are the last this player was dealt, or today's reached them (the post's
- * front page refreshes itself) less than a run ago. Otherwise it is today.
+ * The day a run handed in on an unstamped post counts for. When the app says which day's
+ * five it played (`played`), today or yesterday is taken at its word: no more than an old
+ * dated post allows. Without that it is worked out. It is yesterday when the run cannot be
+ * today's: it arrives too soon after midnight to have been played since, or yesterday's
+ * five are the last this player was dealt, or today's reached them (the post's front page
+ * refreshes itself) less than a run ago. Otherwise it is today.
  */
-export async function runDay(store: Store, post: string, name: string | null, today: string, now: number): Promise<string> {
+export async function runDay(store: Store, post: string, name: string | null, today: string, now: number, played?: unknown): Promise<string> {
   const yesterday = prevDayKey(today);
+  if (played === today || played === yesterday) return played;
   if (now % 86_400_000 < MIN_RUN_MS) return yesterday;
   const last = name ? parseDealt(await store.hGet(dealtKey(post), name)) : null;
   if (last?.d === yesterday) return yesterday;
@@ -187,9 +210,9 @@ export async function runDay(store: Store, post: string, name: string | null, to
   return today;
 }
 
-/** The title of a day's post: its number, its name and its five games. */
+/** The title of a day's post: its number, its name and its five games (just number and name when the games are not known). */
 export const postTitle = (day: string, games: string[]) =>
-  `Karma Rush #${rushNumber(day)} · ${themeFor(day).name}: ${games.join(' · ')}`;
+  `Karma Rush #${rushNumber(day)} · ${themeFor(day).name}${games.length ? `: ${games.join(' · ')}` : ''}`;
 
 export async function getInit(
   store: Store,
