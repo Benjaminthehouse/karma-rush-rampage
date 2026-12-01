@@ -1,28 +1,37 @@
-.g-stonks { justify-content: space-between !important; align-items: stretch !important; padding: 0.5em 0.6em 0.45em !important; gap: 0.5em !important; color: var(--ink); }
+.g-stonks { justify-content: space-between !important; align-items: stretch !important; padding: 0.5em 0.6em 0.45em !important; gap: 0.4em !important; color: var(--ink); }
 
 /* The sky: the ape and the portfolio, and a rocket crossing to the moon as the score grows. */
-.g-stonks .sky { flex: none; display: flex; flex-direction: column; gap: 0.2em; }
+.g-stonks .sky { flex: none; display: flex; flex-direction: column; gap: 0.1em; }
 .g-stonks .trader { display: flex; align-items: center; justify-content: center; gap: 0.7em; }
 .g-stonks .wallet { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2em; }
 .g-stonks .rank { background: #0b1020; color: var(--gold); font-size: 0.8em; letter-spacing: 0.08em; padding: 0.1em 0.5em; }
 .g-stonks .cash { font-size: 2.3em; line-height: 1; color: var(--gold); text-shadow: 0.08em 0.08em 0 #0b1020; font-variant-numeric: tabular-nums; }
 .g-stonks.loss .cash, .g-stonks.loss .rank { color: #dcabff; }
-.g-stonks .flight { --p: 0; position: relative; height: 3.3em; }
-.g-stonks .rocket { position: absolute; top: 50%; margin-top: -1.54em; left: calc(0.6em + var(--p) * (100% - 7em)); transform: rotate(90deg); transition: left 0.15s linear; }
-.g-stonks .moon { position: absolute; right: 0.1em; top: 50%; margin-top: -1.43em; }
-.g-stonks.landed .moon { animation: g-stonks-land 0.3s steps(2) infinite; }
+.g-stonks .flight { --p: 0; position: relative; height: 4em; }
+/* The trip is a box as long as the trip itself, parked before the start: sliding it by its own
+   length is the whole flight, so the rocket moves by transform alone, a hundredth at a time. */
+.g-stonks .track { position: absolute; top: 0; bottom: 0; left: calc(7.05em - 100%); width: calc(100% - 6.95em); transform: translateX(calc(var(--p) * 100%)); }
+.g-stonks .rocket { position: absolute; left: calc(100% + 0.7em); top: 0.51em; transform: rotate(90deg); }
+.g-stonks .luna { position: absolute; right: 0.1em; bottom: 0.1em; }
+.g-stonks .moon { display: block; }
+.g-stonks .flag { position: absolute; left: 0.3em; bottom: calc(100% - 0.65em); }
+.g-stonks .flag .px { display: block; }
+/* The word sits on the flag's white cloth: 17 by 6 art pixels of 0.13em, written in a 0.7em font. */
+.g-stonks .flag span { position: absolute; left: 0.557em; top: 0.186em; width: 3.157em; height: 1.114em; display: flex; align-items: center; justify-content: center; font-size: 0.7em; line-height: 1; color: #0b1020; }
+.g-stonks.landed .luna { animation: g-stonks-land 0.3s steps(1) infinite; }
 
 /* The trading floor: three tickers, each a chunky card with a chart screen, a sign and a tag. */
 .g-stonks .floor { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.6em; }
 .g-stonks .row { flex: 1; min-height: 0; display: flex; gap: 1.1em; padding: 0.5em 0.5em 0.3em; }
-.g-stonks .col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.3em; padding: 0.35em 0.25em 0.4em; background: #2c3763; color: #a8b1d6; box-shadow: 0 0 0 0.2em #0b1020, 0.45em 0.6em 0 0 #0b1020; transition: transform 0.06s; }
+.g-stonks .col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.3em; padding: 0.35em 0.25em 0.4em; background: #2c3763; color: #a8b1d6; box-shadow: 0 0 0 0.2em #0b1020, 0.45em 0.6em 0 0 #0b1020; transition: transform 0.06s steps(2); }
 .g-stonks .name { font-size: 0.95em; letter-spacing: 0.03em; }
 .g-stonks .chart { flex: 1; min-height: 0; align-self: stretch; position: relative; overflow: hidden; background: #0b1020; }
 .g-stonks .chart i { position: absolute; width: 10%; background: #7c86b0; }
 .g-stonks .chart i::before { content: ''; position: absolute; left: 35%; width: 30%; top: -0.3em; bottom: -0.3em; background: inherit; }
 .g-stonks .chart i.gain { background: var(--c); }
 .g-stonks .slot { flex: none; height: 3.5em; display: flex; align-items: center; justify-content: center; }
-.g-stonks .tag { font-size: 0.68em; white-space: nowrap; padding: 0.2em 0.45em; }
+/* The tag is the instruction, so it is the biggest word on the card. It keeps its room when it has nothing to say. */
+.g-stonks .tag { flex: none; box-sizing: border-box; height: 1.3em; font-size: 1em; line-height: 1; white-space: nowrap; padding: 0.15em 0.4em; }
 
 .g-stonks .col.up { background: #fff; color: #0b1020; box-shadow: 0 0 0 0.2em #0b1020, 0 0 0 0.45em var(--c), 0.65em 0.8em 0 0 #0b1020; }
 .g-stonks .col.up .sign { animation: g-stonks-rise 0.4s steps(2) infinite; }
@@ -34,14 +43,16 @@
 .g-stonks .col.top.held { box-shadow: 0 0 0 0.2em #0b1020, 0 0 0 0.45em var(--gold), 0.45em 0.6em 0 0 #0b1020; animation: g-stonks-wobble 0.12s steps(2) infinite; }
 .g-stonks .col.top.held .tag { background: var(--gold); color: #0b1020; }
 .g-stonks .col.down .chart i { background: #7c86b0; }
+.g-stonks .col.down .tag { visibility: hidden; }
 .g-stonks .col.held, .g-stonks .col.bag { transform: translate(0.2em, 0.3em); }
 .g-stonks .col.bag { background: #2c3763; color: #dcabff; box-shadow: 0 0 0 0.2em #0b1020, 0 0 0 0.45em var(--purple), 0.45em 0.5em 0 0 #0b1020; }
-.g-stonks .col.bag .tag { background: var(--purple); color: #fff; }
-.g-stonks .tape { background: #0b1020; color: var(--gold); font-size: 0.8em; text-align: center; padding: 0.2em 0.4em; min-height: 1.6em; }
+.g-stonks .col.bag .tag { visibility: visible; background: var(--purple); color: #fff; }
+.g-stonks .tape { background: #0b1020; color: var(--gold); font-size: 0.9em; line-height: 1.2; white-space: nowrap; text-align: center; padding: 0.15em 0.4em; min-height: 1.5em; }
 
-@keyframes g-stonks-rise { 50% { transform: translateY(-0.3em); } }
+/* Hops in whole art pixels: the sign's are 0.14em, the moon's 0.13em. */
+@keyframes g-stonks-rise { 50% { transform: translateY(-0.28em); } }
 @keyframes g-stonks-wobble { 50% { transform: translate(0.15em, -0.1em); } }
-@keyframes g-stonks-land { 50% { transform: scale(1.2); } }
+@keyframes g-stonks-land { 50% { transform: translateY(-0.26em); } }
 
 /* Wide desktop stage: the sky stands on the right and the rocket climbs straight up to the moon. */
 @container (min-aspect-ratio: 5/4) {
@@ -51,6 +62,7 @@
   .g-stonks .wallet { align-items: center; }
   .g-stonks .cash { font-size: 1.9em; }
   .g-stonks .flight { height: auto; width: 3.4em; }
-  .g-stonks .rocket { top: auto; margin-top: 0; left: 50%; margin-left: -0.99em; bottom: calc(var(--p) * (100% - 6.6em)); transform: none; transition: bottom 0.15s linear; }
-  .g-stonks .moon { right: auto; left: 50%; margin-left: -1.56em; top: 0.2em; margin-top: 0; }
+  .g-stonks .track { left: 0; width: 100%; top: auto; height: calc(100% - 7.7em); transform: translateY(calc(var(--p) * -100%)); }
+  .g-stonks .rocket { left: 50%; margin-left: -1.26em; top: auto; bottom: 0; transform: none; }
+  .g-stonks .luna { right: auto; left: 50%; margin-left: -1.56em; bottom: auto; top: 1.15em; }
 }

@@ -1,5 +1,75 @@
 import './stonks.css';
-import { COLOR, dealer, h, person, randInt, ratio, setSprite, shuffled, sprite, type Btn, type GameFactory, type Mood } from './common';
+import { COLOR, actor, dealer, defineSprite, h, pulse, randInt, ratio, setSprite, shuffled, sprite, type ActorMood, type Btn, type GameFactory } from './common';
+
+// The ticker's arrow, drawn at the ape's pixel size (the shared vote arrow is twice as coarse).
+defineSprite('stonks-up', `
+..........kk..........
+.........kLLk.........
+........kLLAAk........
+.......kLLAAAAk.......
+......kLLAAAAAAk......
+.....kLLAAAAAAAAk.....
+....kLLAAAAAAAAAAk....
+...kLLAAAAAAAAAAAAk...
+..kLLAAAAAAAAAAAAAAk..
+.kLLAAAAAAAAAAAAAAAAk.
+kLLAAAAAAAAAAAAAAAAAAk
+kAAAAAAAAAAAAAAAAAAaak
+kkkkkkkkAAAAAakkkkkkkk
+.......kAAAAAak.......
+.......kAAAAAak.......
+.......kAAAAAak.......
+.......kAAAAAak.......
+.......kAAAAAak.......
+.......kAAAAAak.......
+.......kAAAAAak.......
+.......kAAAAAak.......
+.......kaaaaaak.......
+.......kaaaaaak.......
+.......kkkkkkkk.......`);
+
+// The warning a ticker shows the moment it tops out.
+defineSprite('stonks-top', `
+.kkkkkkk.
+kLLAAAAak
+kLAAAAAak
+kLAAAAAak
+kLAAAAAak
+kLAAAAAak
+kLAAAAAak
+kLAAAAAak
+kLAAAAAak
+kkLAAAakk
+.kLAAAak.
+.kLAAAak.
+.kLAAAak.
+.kLAAAak.
+.kLAAAak.
+.kAAAaak.
+..kkkkk..
+.........
+..kkkkk..
+.kLLAAak.
+.kLAAAak.
+.kLAAAak.
+.kAAaaak.
+..kkkkk..`);
+
+// A blank flag on a pole; the game writes MOON on it.
+defineSprite('stonks-flag', `
+kkkkkkkkkkkkkkkkkkkkk
+kdkwwwwwwwwwwwwwwwwwk
+kdkwwwwwwwwwwwwwwwwwk
+kdkwwwwwwwwwwwwwwwwwk
+kdkwwwwwwwwwwwwwwwwwk
+kdkwwwwwwwwwwwwwwwwwk
+kdkdddddddddddddddddk
+kdkkkkkkkkkkkkkkkkkkk
+kdk..................
+kdk..................
+kdk..................
+kdk..................
+kkk..................`);
 
 const TICKERS = ['$CATS', '$SOUP', '$MEME', '$YOLO', '$NAPS', '$BEANS', '$NOPE', '$COPE', '$APES', '$VIBE', '$SOCKS', '$OOPS'];
 const NEWS = [
@@ -18,12 +88,17 @@ const HYPE = ['STONKS!', 'HODL!', 'TENDIES!', 'BULLISH!', 'PUMP IT!', 'APE IN!',
 const BAGS = ['GUH!', 'REKT', 'OOF', 'PANIC!', 'SELL LOW', 'BAGGED!', 'DIPPED!', 'BIG OOF'];
 const RANKS = ['PAPER HANDS', 'STONKS', 'DIAMOND HANDS', 'TO THE MOON'];
 const RANK_AT = [0, 300, 650, 1000]; // the score that earns each rank
-/** What a ticker says under its sign: [button up, button held, held through a dump]. */
+/**
+ * What a ticker says under its sign: [button up, button held, held through a dump]. Each is the
+ * one thing to do, short enough to be the biggest word on the card; a dumping ticker you are not
+ * holding says nothing, because its grey arrow already does.
+ */
 const TAGS = {
-  up: ['HOLD ME!', 'STONKS', 'LET GO!'],
+  up: ['HOLD!', 'STONKS', 'LET GO!'],
   top: ['TOPPED', 'LET GO!', 'LET GO!'],
-  down: ['DUMPING', 'DUMPING', 'BAG HOLDER'],
+  down: ['', '', 'LET GO!'],
 };
+const SIGN = 0.14; // one art pixel of a ticker's sign, in em
 const BTNS: Btn[] = [0, 1, 2];
 const STEP = 25; // ms between portfolio updates
 const BEAT = 5; // steps between candles, sparks and sounds
@@ -71,12 +146,13 @@ export const create: GameFactory = ({ root, rng, level, duration, down, good, ba
   let cheered = -1; // last pump the player was cheered for catching
   let shown = -1;
   let rank = 0;
+  let worried = 0; // how bad the ape last had it: 1 a topped ticker still in hand, 2 losing money
 
   // The scene: a night sky where your rocket flies to the moon as the portfolio grows,
   // an ape who lives and dies by the chart, and three tickers on the trading floor.
   const wrap = h('div', 'g-stonks scene-night');
   const sky = h('div', 'sky');
-  const ape = person({ tone: 'brown', kind: 'bear', px: 0.28 });
+  const ape = actor('ape', { px: 0.32 });
   const label = h('span', 'rank', RANKS[0]);
   const cash = h('b', 'cash');
   const wallet = h('div', 'wallet');
@@ -84,9 +160,16 @@ export const create: GameFactory = ({ root, rng, level, duration, down, good, ba
   const trader = h('div', 'trader');
   trader.append(ape.el, wallet);
   const flight = h('div', 'flight');
-  const rocket = sprite('rocket', { tone: 'orange', px: 0.22 }, 'rocket');
+  const rocket = sprite('rocket', { tone: 'orange', px: 0.28 }, 'rocket');
+  const track = h('div', 'track');
+  track.append(rocket);
+  // The moon flies a flag, so the gold disc beside the cash reads as the place to reach, not a coin.
   const moon = sprite('moon', { px: 0.26 }, 'moon');
-  flight.append(rocket, moon);
+  const flag = h('div', 'flag');
+  flag.append(sprite('stonks-flag', { px: 0.13 }), h('span', '', 'MOON'));
+  const luna = h('div', 'luna');
+  luna.append(moon, flag);
+  flight.append(track, luna);
   sky.append(trader, flight);
   const row = h('div', 'row');
   const cols = BTNS.map((b) => {
@@ -98,7 +181,7 @@ export const create: GameFactory = ({ root, rng, level, duration, down, good, ba
       chart.append(candle);
       return candle;
     });
-    const sign = sprite('up', { px: 0.28 }, 'sign');
+    const sign = sprite('stonks-up', { px: SIGN }, 'sign');
     const slot = h('div', 'slot');
     slot.append(sign);
     const tag = h('span', 'tag');
@@ -151,21 +234,36 @@ export const create: GameFactory = ({ root, rng, level, duration, down, good, ba
       c.prices.shift();
       draw(c);
     });
-    let mood: Mood = BTNS.some((b) => down[b] && stateOf(b, t) === 'top') ? 'shock' : 'idle';
+    // Still gripping a ticker that has topped out, with nothing else paying.
+    const late = swing <= 0 && BTNS.some((b) => down[b] && stateOf(b, t) === 'top');
+    let mood: ActorMood = 'idle';
     if (swing > 0) {
-      good(cols[hot].sign, riding === cheered ? undefined : pumps[riding].hype);
+      good(cols[hot].sign);
+      if (riding !== cheered) {
+        // The hype word rises from the wallet, clear of the card the eye is still finding.
+        fx.pop(cash, pumps[riding].hype, 'gold');
+        pulse(ape.el, 'bump');
+      }
       cheered = riding;
       losing = 0;
       mood = 'happy';
     } else if (swing < 0) {
       // A hair late letting go costs its money quietly; the buzzer is for a bag you keep holding.
       if (losing++) buzz(cold, t);
-      mood = 'dead';
-    } else losing = 0;
+      mood = 'sad';
+    } else {
+      losing = 0;
+      if (late) mood = 'shock';
+    }
 
     const now = RANK_AT.filter((at) => score() >= at).length - 1;
-    ape.mood(now === 3 ? 'cool' : mood);
-    label.textContent = swing < 0 ? 'NOT STONKS' : RANKS[now];
+    // The ape cries only for money really lost; a ticker topping out in its hand makes it gasp
+    // and flinch. At the top rank it wears the shades unless something is going wrong.
+    const worry = mood === 'sad' ? 2 : late ? 1 : 0;
+    if (worry > worried) pulse(ape.el, 'shake');
+    worried = worry;
+    ape.mood(now === 3 && !worry ? 'cool' : mood);
+    label.textContent = swing < 0 ? (losing > 1 ? 'BAG HOLDER' : 'NOT STONKS') : RANKS[now];
     wrap.classList.toggle('loss', swing < 0);
     swing = 0;
     if (now <= rank) return;
@@ -220,8 +318,8 @@ export const create: GameFactory = ({ root, rng, level, duration, down, good, ba
       c.tag.textContent = TAGS[s][grip];
       // The sign: a skull for a bag holder, a warning at the top, else an arrow up or down.
       if (grip === 2) setSprite(c.sign, 'skull', { px: 0.3 });
-      else if (s === 'top') setSprite(c.sign, 'bang', { px: 0.4 });
-      else setSprite(c.sign, 'up', s === 'up' ? { tone: COLOR[b], px: 0.28 } : { tone: 'grey', flipY: true, px: 0.28 });
+      else if (s === 'top') setSprite(c.sign, 'stonks-top', { px: SIGN });
+      else setSprite(c.sign, 'stonks-up', s === 'up' ? { tone: COLOR[b], px: SIGN } : { tone: 'grey', flipY: true, px: SIGN });
     });
     if (money !== shownMoney) {
       shownMoney = money;
