@@ -636,14 +636,16 @@ body.fx-low #cardbg b { animation: none; opacity: 0; }
 
 /* ---------- a run that survives: paused, connecting, saving ---------- */
 /* Another app took the screen mid-round: the scene waits, dimmed, behind a flat dark sheet. */
-#card.card-pause { background: #0b1020d9; gap: 0.9rem; }
+#card.card-pause { background: #0b1020f0; gap: 0.9rem; }
 #card .paused { font-size: clamp(3.2rem, 17vw, 4.6rem); line-height: 1; letter-spacing: 0.04em; color: var(--gold); -webkit-text-stroke: 0.12em #0b1020; paint-order: stroke fill; text-shadow: 0.07em 0.09em 0 #0b1020; }
 #card.card-pause .ready { margin-top: 0.2rem; }
 /* The 3-2-1 back into the round: the scene shows through, so the thumbs can find their place. */
-#card.card-resume { background: #0b102099; }
+#card.card-resume { background: #0b1020d9; }
 /* The Rush row while the day is on its way, and when it could not be fetched. */
 .ui .choice.wait small, .ui .choice.fail small { font-size: 1rem; letter-spacing: 0.04em; color: var(--ink); }
 .ui .choice.fail small { color: var(--gold); }
+/* It must be read: a solid plate keeps it off the row art. */
+.ui .choice.wait small, .ui .choice.fail small { position: relative; z-index: 1; justify-self: start; width: fit-content; background: #0b1020; padding: 0.05rem 0.35rem; margin-left: -0.35rem; }
 .ui .choice.wait small { animation: wait-blink 1s steps(1) infinite; }
 @keyframes wait-blink { 50% { opacity: 0.5; } }
 /* The day's run could not be saved: one obvious thing to press. */

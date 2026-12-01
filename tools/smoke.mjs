@@ -139,13 +139,26 @@ async function pauseCheck() {
   const same = await page.evaluate(() => window.__scene === document.querySelector('#stage > *') && document.contains(window.__scene));
   expect(same, 'pause: the round was dealt again; it must be the same game carrying on');
   expect(Math.abs(on.left - before.left) < 0.06 && on.score === before.score, `pause: did not carry on where it stopped (${JSON.stringify(before)} -> ${JSON.stringify(on)})`);
-  // A web view that sends no event at all: no frame for over half a second is the same interruption.
-  await page.evaluate(() => {
-    const end = Date.now() + 1200;
-    while (Date.now() < end);
-  });
+  // No frame for a while and no word from the page. A slow phone can stall on its own, so:
+  // under a second is just a slow frame; a longer stall gets a 3-2-1 that resumes by itself;
+  // a gap of many seconds was the app being left, and waits for a tap.
+  const stall = (ms) =>
+    page.evaluate((ms) => {
+      const end = Date.now() + ms;
+      while (Date.now() < end);
+    }, ms);
+  await stall(700);
+  await page.waitForTimeout(150);
+  expect((await play(page)).card === '', 'pause: a 0.7 s stall put a sheet over the round');
+  const s0 = await play(page);
+  await stall(1300);
+  await page.waitForTimeout(150);
+  const s1 = await play(page);
+  expect(/card-resume/.test(s1.card) && Math.abs(s1.left - s0.left) < 0.04, `pause: a 1.3 s stall did not freeze the clock behind a 3-2-1 (${JSON.stringify(s0)} -> ${JSON.stringify(s1)})`);
+  await page.waitForFunction(() => document.getElementById('card').hidden, null, { timeout: 4000 }).catch(() => shellProblems.push('pause: the 3-2-1 after a stall did not resume by itself'));
+  await stall(5600);
   await page.waitForTimeout(300);
-  expect(/PAUSED/.test((await play(page)).card), 'pause: a frame gap with no visibility event did not pause the round');
+  expect(/PAUSED/.test((await play(page)).card), 'pause: a long frame gap with no visibility event did not pause the round');
   await page.close();
 }
 

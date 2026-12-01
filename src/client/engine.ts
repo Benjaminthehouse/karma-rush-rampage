@@ -22,8 +22,17 @@ const RETRY_UNDER = 200;
 /** Speech engines take about this long to start a word, so each one is asked for early. */
 const VOICE_LEAD = 90;
 
-/** A solo run that got no frame for this long was interrupted: web views do not always say when the app goes to the background. */
+/** A visibility event this long after the last frame came late: the last frame is where the player left. */
 const GAP_MS = 500;
+/**
+ * A solo run that got no frame for this long, with no word from the page, was interrupted:
+ * web views do not always say when the app goes to the background. A slow phone can stall
+ * for half a second on its own (a first paint of new art), so a shorter gap is just a slow
+ * frame, as it always was.
+ */
+const STALL_MS = 1000;
+/** A gap this long was the app being left, not a stall: it waits for a tap like any other leave. */
+const LEFT_MS = 5000;
 /** The 3-2-1 between the tap on PAUSED and the round carrying on. */
 const RESUME_MS = 1500;
 /** Frames drawn by a page that still calls itself hidden before it is taken to be back (about 1.5 s). */
@@ -648,29 +657,49 @@ export function runMatch(o: {
     stilled = [];
   }
 
+  /** Stops a round where it is: no sound, the scene's own loops still. */
+  function hush() {
+    music.stop();
+    voice.hush();
+    if (!stilled.length) stillScene();
+  }
+
   /** A round interrupted mid-play: game, clock and score wait exactly as they were for a tap. */
   function showPaused() {
     pause = 'paused';
-    music.stop();
-    voice.hush();
+    hush();
     letGo();
-    stillScene();
     showCard('pause', h('div', 'paused', 'PAUSED'), h('div', 'ready in', 'TAP TO RESUME'));
     card.dataset.pad = '1'; // a tap on the sheet counts, not only one on a pad
     o.setPads(['RESUME', 'RESUME', 'RESUME']);
   }
 
   /**
-   * The run was left (the page says so, or no frame came for GAP_MS). The clock stops where
+   * The run was left (the page says so, or no frame came for STALL_MS). The clock stops where
    * the last frame the player saw left it, so time spent away is never time played.
+   * `stall` is a gap in the frames that the page never explained: a phone that stalled for a
+   * moment while the player was still looking, or a web view that went away without saying.
+   * A short one gets a 3-2-1 that starts by itself; only a real leave waits for a tap.
    */
-  function interrupt() {
+  function interrupt(stall = false) {
     if (!canPause || stopped || pause === 'paused' || pause === 'away') return;
-    if (pause === 'resuming') return showPaused(); // left again during the 3-2-1
+    if (pause === 'resuming') {
+      // Left again during the 3-2-1. A stall in it just starts the count again.
+      if (!stall) return showPaused();
+      resumeFrom = o.clock();
+      resumeShown = 0;
+      return;
+    }
     if (waitSince >= 0) return; // a card is already holding the clock for a tap
     // Web views can deliver the news late, after the time away: then the last frame is the truth.
-    freeze(o.clock() - seenRaw > GAP_MS ? seenAt : now());
-    if (phases[p]?.type === 'play') showPaused();
+    const gap = o.clock() - seenRaw;
+    freeze(gap > GAP_MS ? seenAt : now());
+    if (phases[p]?.type === 'play') {
+      if (stall && gap < LEFT_MS && !document.hidden) {
+        hush();
+        resumeSoon();
+      } else showPaused();
+    }
     else {
       // Nothing to be ready for outside a round: the countdown or card simply carries on at the return.
       pause = 'away';
@@ -715,8 +744,10 @@ export function runMatch(o: {
     unstillScene();
     sfx.go();
     if (ph?.type === 'play') startMusic(o.lineup[ph.round]);
-    // A thumb already resting on a pad counts from here.
-    o.held?.().forEach((isDown, b) => isDown && input('press', b as Btn));
+    // The pads are as the thumbs are now: one resting on a pad counts from here, and one
+    // lifted during the 3-2-1 (whose release the paused game never heard) lets go.
+    const held = o.held?.();
+    if (held) down.forEach((isDown, b) => isDown !== !!held[b] && input(held[b] ? 'press' : 'release', b as Btn));
   }
 
   function frame() {
@@ -729,7 +760,7 @@ export function runMatch(o: {
   function step() {
     if (canPause) {
       // No frame for a while and no word from the page: it was in the background all the same.
-      if (o.clock() - seenRaw > GAP_MS) interrupt();
+      if (o.clock() - seenRaw > STALL_MS) interrupt(true);
       if (pause === 'away') {
         // Frames are running again: the page is back, whether or not it said so. A page that
         // still calls itself hidden is believed for a moment, not for ever: a web view that
@@ -914,6 +945,7 @@ export function runMatch(o: {
         // Keep the score: carry on to the ordinary result card.
         resume();
         cues = [];
+        o.setPads(GAME_META[o.lineup[ph.round].id].labels);
         result(ph, o.lineup[ph.round]);
         return true;
       }

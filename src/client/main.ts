@@ -89,7 +89,7 @@ function setPads(labels: [string, string, string], actions?: ((() => void) | nul
 
 const held = [false, false, false];
 /** Shown on the menu so a tester can tell which build they are looking at. */
-const BUILD = 83;
+const BUILD = 84;
 let dayLine = '';
 /** The menu's status line, with the audio state so "no sound" can be told apart by cause. */
 function paintStatus() {
@@ -1018,6 +1018,8 @@ function visibility(hidden: boolean) {
   // A party never stopped: ask where it is now.
   if (partyTimer) void beat(screen === 'play' ? party?.id : undefined);
   if (!init && !offline && link === 'failed') void connect(true);
+  // Back from fixing the connection, perhaps: a run that could not be saved is sent again.
+  if (saving === 'failed') void save();
 }
 document.addEventListener('visibilitychange', () => visibility(document.hidden));
 window.addEventListener('pagehide', () => visibility(true));
