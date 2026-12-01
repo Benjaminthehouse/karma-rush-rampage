@@ -63,13 +63,22 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
   let armedUntil = 0;
   let frame = '';
 
-  // The scene: the mod office. Whoever is giving the order stands at the podium and
-  // says it in a speech bubble; the nameplate on the podium says who they claim to be.
+  // The scene: the mod office. Whoever is giving the order stands at the desk and says it
+  // in a speech bubble. The bubble opens with who is speaking, like the name line of a
+  // comment, so who and what are read in one look: the real one has the green shield and
+  // the MOD tag, an impostor only a look-alike name in grey.
   const wrap = h('div', 'g-automodsays scene-office');
   const bubble = h('div', 'bubble');
+  const who = h('div', 'who');
+  const whoShield = sprite('shield', { tone: 'green', px: 0.16 }, 'badge');
+  const name = h('span', 'name');
+  const tag = h('span', 'tag', 'MOD');
+  who.append(whoShield, name, tag);
+  const line = h('div', 'line');
   const order = h('div', 'order');
   const dots = h('span', 'which');
-  bubble.append(order, dots);
+  line.append(order, dots);
+  bubble.append(who, line);
   const stage = h('div', 'stage');
   // The speaker spot holds the real robot and a costume; one of them is shown.
   const speaker = h('div', 'speaker');
@@ -77,10 +86,7 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
   const costume = sprite('automodsays-troll', { px: PX }, 'costume');
   speaker.append(bot.el, costume);
   const podium = h('div', 'podium');
-  const plate = h('div', 'plate');
-  const shield = sprite('shield', { tone: 'green', px: 0.16 }, 'badge');
-  const name = h('span', 'name');
-  plate.append(shield, name);
+  const plate = h('div', 'plate', 'MOD DESK');
   podium.append(plate);
   // The bubble sits right on top of whoever is talking, its tail touching their head, so
   // the order and the face that gives it are read in one look. Verdicts float up from

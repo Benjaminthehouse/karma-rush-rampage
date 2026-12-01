@@ -35,3 +35,14 @@
 @keyframes g-automodsays-bob { 50% { transform: translateY(-0.3em); } }
 /* The impostors are drawn at the real robot's width and stand on the same spot. */
 .g-automodsays .speaker > .costume { width: 8.96em !important; height: 9.6em !important; background-position: center bottom !important; }
+
+/* Who is speaking opens the bubble, like a comment's name line: the real AutoModerator in
+   green with the shield and the MOD tag, an impostor in grey with neither. */
+.g-automodsays .bubble { flex-direction: column; gap: 0.3em; }
+.g-automodsays .who { display: flex; align-items: center; gap: 0.35em; font-size: 1.05em; color: #1f8a46; white-space: nowrap; }
+.g-automodsays .who .tag { padding: 0.05em 0.3em; background: #1f8a46; color: #fff; font-size: 0.8em; }
+.g-automodsays.fake .who { color: #7d8299; }
+.g-automodsays.fake .who .badge, .g-automodsays.fake .who .tag { display: none; }
+.g-automodsays .line { display: flex; align-items: center; justify-content: center; gap: 0.6em; }
+/* The desk no longer says who is speaking: the bubble does. */
+.g-automodsays .plate, .g-automodsays.fake .plate { color: #c4cbe4; letter-spacing: 0.08em; }
