@@ -1,5 +1,34 @@
 import './fridaydeploy.css';
-import { COLOR, dealer, h, padDots, person, pulse, randBtn, ratio, sprite, type GameFactory } from './common';
+import { actor, COLOR, comment, dealer, defineSprite, h, padDots, pulse, randBtn, ratio, sprite, type GameFactory } from './common';
+
+// A shipped rocket for the desk pile and the DEPLOY button, drawn at the Dev's pixel size
+// (the shared rocket shrunk that small has pixels a third the size of the Dev's).
+defineSprite('fridaydeploy-rocket', `
+....k....
+...kLk...
+..kLAak..
+..kwwdk..
+.kwwcwdk.
+.kwwcwdk.
+.kwwwwdk.
+kAkwwdkAk
+kAkwwdkAk
+kAakkkaAk
+kkk.k.kkk`);
+
+// The twinkle on a tempting DEPLOY button.
+defineSprite('fridaydeploy-glint', `
+.....k.....
+....kyk....
+....kyk....
+...kyWyk...
+.kkyWWWykk.
+kyyWWWWWyyk
+.kkyWWWykk.
+...kyWyk...
+....kyk....
+....kyk....
+.....k.....`);
 
 const DAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY'];
 const GO = [
@@ -18,18 +47,20 @@ const BAIT = [
   'it is just a config tweak',
   'what could go wrong?',
   'nobody will even notice',
-  'last fix before the weekend',
+  'one last fix, then home',
   'guess who is on call? you',
   'everyone else went home',
   'the AI said it is fine',
 ];
 const FEELS = ['(feels like a Friday)', '(basically Friday)', '(Friday eve!)'];
 const HOTFIX = ['(it is only a hotfix)', '(hotfix, totally safe)', '(the boss says ship it)'];
-const SAFE = ['LOG OFF. TOUCH GRASS.', 'IT CAN WAIT.', 'MONDAY PROBLEM.', 'LAPTOP CLOSED.', 'WEEKEND SAVED.'];
-const OUTAGE = ['enjoy your weekend', 'the pager knows where you live', 'the rollback failed too', 'status page: also down', 'see you on Saturday'];
+const SAFE = ['READ-ONLY FRIDAY, OBSERVED', 'LOG OFF. TOUCH GRASS.', 'IT CAN WAIT.', 'MONDAY PROBLEM.', 'LAPTOP CLOSED.', 'WEEKEND SAVED.'];
+// The top comment under the outage, from whoever got paged.
+const OUTAGE = ['on a FRIDAY?', 'enjoy your weekend', 'the pager knows where you live', 'the rollback failed too', 'status page: also down', 'see you on Saturday'];
 const DOWN = 650; // ms prod stays down (and your hands stay off) after a Friday deploy
 const GRACE = 150; // ms a fresh page ignores presses: nobody reads that fast, so it was a double tap
 const NAG = 1400; // ms a weekday page waits before it asks out loud
+const PILE = 18; // rockets the desk holds: three rows, so the desk never grows mid-round
 
 export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx }) => {
   // A Friday page tempts for longer than a reflex takes, then leaves on its own.
@@ -42,9 +73,10 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
   let lastFriday = true;
   let lastDay = '';
   let lastBtn = -1;
-  const pages = Array.from({ length: 80 }, () => {
-    // Never two Fridays in a row, so the round keeps moving.
-    const friday = !lastFriday && rng() < (level >= 3 ? 0.4 : 0.3);
+  const pages = Array.from({ length: 80 }, (_, i) => {
+    // Never two Fridays in a row, so the round keeps moving. In a run's first round the second
+    // page is always a Friday, so both halves of the rule have shown inside two seconds.
+    const friday = level === 0 && i < 2 ? i === 1 : !lastFriday && rng() < (level >= 3 ? 0.4 : 0.3);
     lastFriday = friday;
     // From level 2 the sparkle stops being a tell: a calm Friday hotfix, a tempting Thursday.
     const decoy = level >= 2 && rng() < 0.3 && (friday || lastDay !== 'THURSDAY');
@@ -68,13 +100,15 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
   let idx = -1; // flip() turns to the next page
   let shownAt = 0;
   let nagged = false;
+  let downAt = 0;
   let downUntil = 0;
   let deploys = 0;
   let dodged = 0;
   let outages = 0;
 
-  // The scene: a tear-off calendar on the office wall. On the desk under it sit you,
-  // the rockets you have shipped, and the prod server.
+  // The scene: a tear-off calendar on the office wall. On the desk under it sit you (the Dev),
+  // the rockets you have shipped, and the prod server. A deploy launches from the pile and
+  // climbs behind the calendar, so nothing ever covers the page you are reading.
   const wrap = h('div', 'g-fridaydeploy scene-office');
   const cal = h('div', 'cal');
   const sheet = h('div', 'sheet');
@@ -84,27 +118,28 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
   const cap = h('div', 'cap');
   const btn = h('div', 'btn');
   const which = h('span', 'which');
-  btn.append(sprite('rocket', { px: 0.12 }), h('span', '', 'DEPLOY'), which, sprite('spark', { px: 0.26 }, 'glint'), sprite('spark', { px: 0.26 }, 'glint'));
+  btn.append(sprite('fridaydeploy-rocket', { px: 0.08 }), h('span', '', 'DEPLOY'), which, sprite('fridaydeploy-glint', { px: 0.093 }, 'glint'), sprite('fridaydeploy-glint', { px: 0.093 }, 'glint'));
   sheet.append(h('div', 'head', 'TODAY IS'), day, cap, btn);
-  const rocket = sprite('rocket', { px: 0.26 }, 'rocket');
+  // PROD IS DOWN: covers the page while the stage burns, with the top comment from on-call.
   const outage = h('div', 'outage');
-  const lost = h('em');
-  const sorry = h('span');
-  const pager = h('div', 'pager');
-  pager.append(sprite('phone', { px: 0.13 }), h('span', '', 'bzzt! bzzt!'));
   const alarm = h('b', '', 'PROD IS DOWN');
-  outage.append(alarm, lost, sorry, pager);
-  const puff = h('i', 'puff');
-  cal.append(sheet, rocket, puff, outage);
+  const lost = h('em');
+  const reply = comment({ user: 'on_call', text: '', avatar: sprite('phone', { px: 0.2 }, 'pager') });
+  reply.who.append(' · top comment');
+  outage.append(alarm, lost, reply.el);
+  cal.append(sheet, outage);
   const desk = h('div', 'desk');
-  const dev = person({ tone: 'purple', px: 0.26 });
+  const dev = actor('dev', { px: 0.36 });
   const shipped = h('div', 'shipped');
   const pile = h('div', 'pile');
   const note = h('div', 'note');
-  shipped.append(pile, note);
+  const rocket = sprite('rocket', { px: 0.3 }, 'rocket');
+  const puff = h('i', 'puff');
+  shipped.append(pile, note, rocket, puff);
   const server = h('div', 'server');
-  server.append(sprite('flame1', { px: 0.26 }, 'fire'), sprite('server', { px: 0.3 }));
-  desk.append(dev.el, shipped, server);
+  server.append(sprite('flame1', { px: 0.26 }, 'fire'), sprite('server', { px: 0.25 }));
+  const say = h('i', 'say');
+  desk.append(dev.el, shipped, server, say);
   wrap.append(cal, desk);
   root.append(wrap);
 
@@ -112,7 +147,7 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
 
   function tally() {
     // One little rocket on the desk for every deploy that is still live.
-    while (pile.childElementCount < Math.min(deploys, 20)) pile.append(sprite('rocket', { px: 0.11 }));
+    while (pile.childElementCount < Math.min(deploys, PILE)) pile.append(sprite('fridaydeploy-rocket', { px: 0.11 }));
     while (pile.childElementCount > deploys) pile.lastElementChild?.remove();
     note.textContent = `${deploys} shipped`;
   }
@@ -136,7 +171,8 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
   /** The Friday page leaves on its own: that is the win. */
   function dodge(t: number) {
     dev.mood('cool');
-    fx.pop(pile, SAFE[dodged++ % SAFE.length], 'green');
+    pulse(dev.el, 'bump');
+    fx.pop(say, SAFE[dodged++ % SAFE.length], 'green');
     fx.sound('ding');
     flip(t);
   }
@@ -155,10 +191,12 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
       if (p.friday) {
         lost.textContent = `-${Math.min(2, deploys)} ROLLED BACK`;
         deploys = Math.max(0, deploys - 2);
+        downAt = t;
         downUntil = t + DOWN;
-        sorry.textContent = OUTAGE[outages++ % OUTAGE.length];
+        reply.text.textContent = OUTAGE[outages++ % OUTAGE.length];
         wrap.className = 'g-fridaydeploy scene-danger';
-        dev.mood('dead');
+        dev.mood('shock');
+        pulse(dev.el, 'bump');
         fx.poof(pile);
         tally();
         bad(pile);
@@ -169,6 +207,7 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
       if (b !== p.btn) {
         deploys = Math.max(0, deploys - 1);
         dev.mood('shock');
+        pulse(dev.el, 'bump');
         tally();
         pulse(cal, 'shake');
         bad(btn, 'WRONG BUTTON');
@@ -176,9 +215,10 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
       }
       deploys++;
       dev.mood('happy');
+      pulse(dev.el, 'bump');
       pulse(rocket, 'fly');
       fx.poof(puff);
-      good(btn);
+      good(pile);
       fx.sound('whoosh');
       if (deploys % 5 === 0) {
         fx.pop(note, `${deploys} SHIPPED!`, 'gold');
@@ -189,9 +229,10 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
     },
     tick(t) {
       if (downUntil) {
+        // The Dev sees it go down, then starts sweating.
+        if (t - downAt >= 300) dev.mood('sad');
         if (t < downUntil) return;
         downUntil = 0;
-        dev.mood('sad');
         flip(t);
       } else if (page().friday) {
         if (t - shownAt >= linger) dodge(t);
