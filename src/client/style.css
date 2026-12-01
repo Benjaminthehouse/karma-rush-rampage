@@ -755,3 +755,13 @@ body.fx-low .bob, body.fx-low .av.hop, body.fx-low .actor.hop { animation: none;
 #card .result-head .judge .bob { animation: none; }
 /* A short splash (the feed's inline view) needs every line for the board. */
 @media (max-height: 600px) { .splash .cast-row { display: none; } }
+
+/* The menu foot's cast row only where the menu has the room: on a short screen it would sit
+   half under the pads. */
+@media (max-height: 690px) { #menu .cast-row { display: none; } }
+
+/* The arcade card: the game's star over it, and the how-to as readable as on a title card. */
+#arcade-star { line-height: 0; flex: none; }
+#arcade #arcade-how { color: #fff; background: #0b1020; font-size: 1.15rem; line-height: 1.2; max-width: 25rem; padding: 0.35rem 0.7rem 0.45rem;
+  box-shadow: 0 -2px 0 0 var(--line), 0 2px 0 0 var(--line), -2px 0 0 0 var(--line), 2px 0 0 0 var(--line); }
+@media (max-height: 640px) { #arcade-star { font-size: 0.8em; } #arcade .shout { font-size: 2rem; } }

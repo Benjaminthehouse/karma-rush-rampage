@@ -12,7 +12,8 @@ import { FLAGS } from '../shared/flags';
 import { RUSH_POOL } from '../shared/schedule';
 import { ApiError, BACKOFF_MS, api, fmt } from './api';
 import { avatar, react, shortName } from './avatar';
-import { castRow } from './stars';
+import { actor } from './kit/cast';
+import { castRow, starOf } from './stars';
 import { legendWorthShowing, rating, runMatch, standings, type Match } from './engine';
 import { createFx } from './fx';
 import { h, type Btn } from './games/common';
@@ -91,7 +92,7 @@ function setPads(labels: [string, string, string], actions?: ((() => void) | nul
 
 const held = [false, false, false];
 /** Shown on the menu so a tester can tell which build they are looking at. */
-const BUILD = 86;
+const BUILD = 87;
 let dayLine = '';
 // The whole cast stands at the foot of the menu.
 $('menu-me').after(castRow());
@@ -454,6 +455,11 @@ function arcade() {
   $('arcade-title').textContent = meta.title;
   $('arcade-shout').replaceChildren(...meta.shout.split(/\s+/).map((w, i) => h('span', `c${i % 3}`, w)));
   $('arcade-how').textContent = meta.how;
+  // The game's star stands over its card, pulling the game's face, bobbing in two steps.
+  const star = starOf(id);
+  const bob = h('div', 'bob');
+  bob.append(actor(star.who, { mood: star.mood, px: 0.3 }).el);
+  $('arcade-star').replaceChildren(bob);
   $('arcade-legend').replaceChildren(...meta.labels.map((l, i) => h('span', `c-${['red', 'green', 'blue'][i]}`, l)));
   $('arcade-legend').hidden = !legendWorthShowing(meta.labels);
   paintLevel();

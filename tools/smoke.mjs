@@ -251,6 +251,11 @@ async function straightInCheck() {
   expect(await run.evaluate(() => /TAP TO START/.test(document.getElementById('card').textContent)), 'title card: the prompt does not say TAP TO START');
   expect(await run.evaluate(() => !!document.querySelector('#card .card-foot .star .actor')), 'title card: the game\u2019s star is not standing on it');
   expect(await run.evaluate(() => !!document.querySelector('#race .racer .av .actor')), 'race strip: the faces are not drawn with the cast');
+  // A second tap straight after the one that finished the shout is ignored (time to read).
+  await tapArena(run);
+  await run.waitForTimeout(150);
+  expect(!(await run.evaluate(() => document.getElementById('card').hidden)), 'tap anywhere: a double tap skipped the how-to unread');
+  await run.waitForTimeout(400);
   await tapArena(run); // go
   await run.waitForFunction(() => document.getElementById('card').hidden, null, { timeout: 1500 }).catch(() => shellProblems.push('tap anywhere: a tap on the title card did not start the round'));
   const top1 = (await run.locator('#arena').boundingBox()).y;
@@ -270,6 +275,11 @@ async function retryCheck() {
     await page.waitForSelector('#card.card-intro .ready.in', { timeout: 20000 });
     await page.keyboard.press('s'); // ready, then no input at all
     await page.waitForSelector('#card.card-retry', { timeout: 20000 }).catch(() => shellProblems.push('retry: a round with no input did not offer the free retry'));
+    // A thumb still mashing as the card lands does not KEEP the score by accident.
+    await page.keyboard.press('a');
+    await page.waitForTimeout(150);
+    expect(await page.evaluate(() => !!document.querySelector('#card.card-retry')), 'retry: a tap the moment the card landed was taken as KEEP');
+    await page.waitForTimeout(600);
     return page;
   };
   const a = await open(`smokeretry${port}`);

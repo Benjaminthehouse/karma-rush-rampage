@@ -46,6 +46,10 @@ const STALE_MS = 400;
 /** How long the result card's score counts up, and when its verdict stamps in after that. */
 const COUNT_MS = 700;
 const STAMP_AT = 100 + COUNT_MS + 120;
+/** After a tap finishes the shout, how long before a tap can start the round: time to read the how-to. */
+const READ_DEAF_MS = 500;
+/** How long the free-retry card ignores taps: a thumb still mashing from the round must not KEEP by accident. */
+const RETRY_DEAF_MS = 600;
 
 /** Pad labels that only name the pad's colour or place say nothing a legend needs to repeat. */
 const PLAIN_LABEL = /^(R\/)?(RED|GREEN|BLUE|LEFT|MIDDLE|MID|CENTRE|CENTER|RIGHT)$/i;
@@ -261,6 +265,10 @@ export function runMatch(o: {
   const countMs = o.countdown ?? TIMING.countdown;
   let startShown = false;
   let startArmed = false; // a press landed on the GET READY card; its release starts the run
+  // Until this moment (performance.now()) a tap on the instructions or the retry card does
+  // nothing: a thumb still mashing from the round, or the second half of a double tap that
+  // finished the shout, must not throw away the free retry or skip the how-to unread.
+  let deafUntil = 0;
 
   /**
    * The race strip: one cell per player, side by side, so nobody ever covers anybody.
@@ -639,6 +647,7 @@ export function runMatch(o: {
       o.setPads([`KEEP ${fmt(score)}`, 'RETRY', 'RETRY']);
       hud();
       hold('retry', ph.start + 1);
+      deafUntil = performance.now() + RETRY_DEAF_MS;
       return;
     }
     // The pads go back to the game's own words (after a KEEP on the retry card they still say KEEP / RETRY).
@@ -1011,6 +1020,7 @@ export function runMatch(o: {
     cues = cues.filter((c) => c.at > wordsDone);
     voice.hush();
     sfx.slam(2);
+    deafUntil = performance.now() + READ_DEAF_MS;
     // A solo clock jumps to where the words would have finished; a shared one cannot move,
     // so there the READY prompt simply shows from now.
     if (o.paced) heldMs -= Math.max(0, wordsDone - local);
@@ -1056,6 +1066,7 @@ export function runMatch(o: {
 
   /** A tap on a card that is waiting (or about to wait) for one. True if it was used. */
   function answer(ph: Phase, b: Btn): boolean {
+    if (performance.now() < deafUntil && (ph.type === 'intro' || waitFor === 'retry')) return true;
     if (o.gate) {
       // Live Party: the tap says "I am ready"; the round goes when everyone has.
       const t = now();
