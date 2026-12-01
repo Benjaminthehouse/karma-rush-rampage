@@ -14,6 +14,7 @@ import copypasta from './games/copypasta';
 import crosspost from './games/crosspost';
 import deepfry from './games/deepfry';
 import dodge from './games/dodge';
+import dontbreak from './games/dontbreak';
 import doomscroll from './games/doomscroll';
 import dumpsterfire from './games/dumpsterfire';
 import firstcomment from './games/firstcomment';
@@ -68,6 +69,7 @@ export const CATALOG: GameMeta[] = [
   crosspost,
   deepfry,
   dodge,
+  dontbreak,
   doomscroll,
   dumpsterfire,
   firstcomment,
