@@ -63,6 +63,14 @@ export function defineSprite(name: string, art: string | string[]) {
 
 export const hasSprite = (name: string) => name in GRIDS || name in ART;
 
+/** A sprite's width divided by its height, as it is drawn: the drawn prop's if it has one, else the grid's. */
+export function spriteAspect(name: string): number {
+  const art = ART[name];
+  if (art) return art.w / art.h;
+  const g = GRIDS[name];
+  return g ? g[0].length / g.length : 1;
+}
+
 export type Layer = string | { name: string; tone?: Tone; x?: number; y?: number };
 export type SpriteOpts = {
   tone?: Tone;

@@ -13,7 +13,9 @@
 .g-bananascale .scene { flex: 1 1 0; min-height: 8em; max-height: 17em; width: min(100%, 26em); position: relative; container-type: size; background: #fff7e0;
   box-shadow: 0 0 0 0.2em #0b1020, 0.35em 0.4em 0 0.2em #0b102055; }
 /* A height chart down the left edge of the paper: ticks, no numbers. */
-.g-bananascale .chart { position: absolute; left: 0.3em; top: 0.4em; bottom: 0.8em; width: 0.9em; background: repeating-linear-gradient(#0000 0 0.55em, #7c86b0 0.55em 0.7em), linear-gradient(90deg, #7c86b0 0 0.15em, #0000 0); }
+.g-bananascale .rule { position: absolute; left: 0.3em; top: 0; bottom: 0; width: 0.9em; background: linear-gradient(90deg, #7c86b0 0 0.15em, #0000 0), linear-gradient(#7c86b0 0 0) 0 0 / 100% 0.15em no-repeat, linear-gradient(#7c86b0 0 0) 0 100% / 100% 0.15em no-repeat; }
+/* With the answer: one mark per banana, measured up from the floor. */
+.g-bananascale .pair.done .rule { background: linear-gradient(90deg, #7c86b0 0 0.15em, #0000 0), linear-gradient(#7c86b0 0 0) 0 0 / 100% 0.15em no-repeat, repeating-linear-gradient(to top, #7c86b0 0 0.15em, #0000 0.15em calc(var(--h) / var(--k))); }
 .g-bananascale .lamp { position: absolute; top: 0.3em; opacity: 0.85; }
 .g-bananascale .lamp.left { left: 1.5em; }
 .g-bananascale .lamp.right { right: 0.3em; }

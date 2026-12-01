@@ -1,5 +1,5 @@
 import './bananascale.css';
-import { actor, COLOR, clamp1000, defineSprite, h, pick, pulse, randInt, setSprite, shuffled, sprite, type Btn, type GameFactory, type Tone } from './common';
+import { actor, COLOR, clamp1000, defineSprite, h, pick, pulse, randInt, setSprite, shuffled, sprite, spriteAspect, type Btn, type GameFactory, type Tone } from './common';
 
 // A studio softbox on a stand, lighting the shoot.
 defineSprite('bananascale-lamp', `
@@ -56,7 +56,6 @@ kaaaakk.......
 kNNkk.........
 .kk...........`);
 
-const NANA_W = 14; // the banana's width in pixels
 
 defineSprite('bananascale-cone', `
 .........kkkk.........
@@ -415,13 +414,14 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
   // speech bubble), the thing stands on the backdrop paper next to one banana, and the
   // bananas stack up beside it when you answer.
   const wrap = h('div', 'g-bananascale scene-kitchen');
-  wrap.style.setProperty('--nar', String(NANA_W / ROWS));
+  // Boxes take the drawings' own proportions, so every banana and every thing fills its box top to bottom.
+  wrap.style.setProperty('--nar', String(spriteAspect('bananascale-banana')));
   const head = h('div', 'head');
   const cat = actor('op', { px: 0.38 });
   const title = h('div', 'title');
   head.append(cat.el, title);
   const scene = h('div', 'scene');
-  scene.append(h('i', 'chart'), sprite('bananascale-lamp', { px: 0.26 }, 'lamp left'), sprite('bananascale-lamp', { px: 0.26, flip: true }, 'lamp right'));
+  scene.append(sprite('bananascale-lamp', { px: 0.26 }, 'lamp left'), sprite('bananascale-lamp', { px: 0.26, flip: true }, 'lamp right'));
   const pair = h('div', 'pair');
   const stack = h('div', 'stack');
   const thing = h('div', 'thing');
@@ -432,7 +432,8 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
   const floor = h('div', 'meter floor');
   const fill = h('i');
   floor.append(fill);
-  pair.append(stack, thing);
+  // The ruler is as tall as the thing. Its marks, one per banana, only appear with the answer.
+  pair.append(h('i', 'rule'), stack, thing);
   scene.append(pair, floor);
   const picks = h('div', 'picks');
   const chips = [0, 1, 2].map((i) => {
@@ -451,7 +452,7 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
     title.textContent = r.cap;
     cat.mood('idle');
     pair.className = 'pair';
-    pair.style.setProperty('--ar', String(r.thing.w / ROWS));
+    pair.style.setProperty('--ar', String(spriteAspect(r.thing.art)));
     pair.style.setProperty('--k', String(r.tall));
     // The bottom banana is the one for scale; the rest stay hidden until the reveal.
     stack.replaceChildren(...Array.from({ length: r.tall }, nana));
