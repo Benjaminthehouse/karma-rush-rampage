@@ -42,8 +42,8 @@ const DRAWN: Partial<Record<Who, { w: number; h: number; faces: string[]; mood: 
   modbear: {
     w: 43,
     h: 41,
-    faces: ['idle', 'peep', 'happy', 'angry', 'shock', 'sleep'],
-    mood: { idle: 'idle', talk: 'idle', sad: 'idle', peep: 'peep', wink: 'peep', happy: 'happy', cool: 'happy', angry: 'angry', dead: 'angry', shock: 'shock', sleep: 'sleep' },
+    faces: ['idle', 'peep', 'happy', 'angry', 'shock', 'sleep', 'sad', 'cool'],
+    mood: { idle: 'idle', talk: 'idle', sad: 'sad', dead: 'sad', peep: 'peep', wink: 'peep', happy: 'happy', cool: 'cool', angry: 'angry', shock: 'shock', sleep: 'sleep' },
   },
   op: {
     w: 42,
@@ -53,38 +53,38 @@ const DRAWN: Partial<Record<Who, { w: number; h: number; faces: string[]; mood: 
   },  troll: {
     w: 43,
     h: 40,
-    faces: ['idle', 'happy', 'angry', 'shock', 'sad'],
-    mood: { idle: 'idle', peep: 'idle', wink: 'idle', cool: 'idle', talk: 'happy', happy: 'happy', angry: 'angry', shock: 'shock', sad: 'sad', dead: 'sad', sleep: 'sad' },
+    faces: ['idle', 'happy', 'angry', 'shock', 'sad', 'wink'],
+    mood: { idle: 'idle', peep: 'idle', wink: 'wink', cool: 'wink', talk: 'happy', happy: 'happy', angry: 'angry', shock: 'shock', sad: 'sad', dead: 'sad', sleep: 'sad' },
   },
   dev: {
-    w: 42,
+    w: 43,
     h: 40,
-    faces: ['idle', 'happy', 'shock', 'sad'],
-    mood: { idle: 'idle', peep: 'idle', sleep: 'idle', talk: 'happy', happy: 'happy', cool: 'happy', wink: 'happy', shock: 'shock', angry: 'shock', sad: 'sad', dead: 'sad' },
+    faces: ['idle', 'happy', 'shock', 'sad', 'sleep', 'angry', 'cool'],
+    mood: { idle: 'idle', peep: 'idle', sleep: 'sleep', talk: 'happy', happy: 'happy', cool: 'cool', wink: 'cool', shock: 'shock', angry: 'angry', sad: 'sad', dead: 'sad' },
   },
   ape: {
     w: 44,
     h: 39,
-    faces: ['idle', 'cool', 'happy', 'sad'],
-    mood: { idle: 'idle', peep: 'idle', sleep: 'idle', cool: 'cool', wink: 'cool', talk: 'happy', happy: 'happy', sad: 'sad', dead: 'sad', shock: 'sad', angry: 'sad' },
+    faces: ['idle', 'cool', 'happy', 'sad', 'shock', 'wink'],
+    mood: { idle: 'idle', peep: 'idle', sleep: 'idle', cool: 'cool', wink: 'wink', talk: 'happy', happy: 'happy', sad: 'sad', dead: 'sad', shock: 'shock', angry: 'shock' },
   },
   lurker: {
     w: 45,
     h: 40,
-    faces: ['idle', 'peep', 'shock', 'happy'],
-    mood: { idle: 'idle', talk: 'idle', peep: 'peep', angry: 'peep', sad: 'peep', dead: 'peep', sleep: 'peep', cool: 'happy', happy: 'happy', wink: 'happy', shock: 'shock' },
+    faces: ['idle', 'peep', 'shock', 'happy', 'sad', 'sleep', 'dead', 'cool'],
+    mood: { idle: 'idle', talk: 'idle', peep: 'peep', wink: 'peep', angry: 'sleep', sad: 'sad', dead: 'dead', sleep: 'sleep', cool: 'cool', happy: 'happy', shock: 'shock' },
   },
   automod: {
     w: 42,
     h: 41,
-    faces: ['idle', 'talk', 'angry', 'shock'],
-    mood: { idle: 'idle', peep: 'idle', happy: 'idle', cool: 'idle', wink: 'idle', sleep: 'idle', talk: 'talk', angry: 'angry', dead: 'angry', sad: 'angry', shock: 'shock' },
+    faces: ['idle', 'talk', 'angry', 'shock', 'happy', 'wink', 'sad', 'dead'],
+    mood: { idle: 'idle', peep: 'idle', happy: 'happy', cool: 'happy', wink: 'wink', sleep: 'sad', talk: 'talk', angry: 'angry', dead: 'dead', sad: 'sad', shock: 'shock' },
   },
   npc: {
     w: 41,
     h: 39,
-    faces: ['idle', 'happy', 'shock', 'angry', 'sleep'],
-    mood: { idle: 'idle', peep: 'idle', talk: 'happy', happy: 'happy', cool: 'happy', wink: 'happy', shock: 'shock', angry: 'angry', sleep: 'sleep', sad: 'sleep', dead: 'sleep' },
+    faces: ['idle', 'happy', 'shock', 'angry', 'sleep', 'wink', 'dead', 'sad'],
+    mood: { idle: 'idle', peep: 'idle', talk: 'happy', happy: 'happy', cool: 'wink', wink: 'wink', shock: 'shock', angry: 'angry', sleep: 'sleep', sad: 'sad', dead: 'dead' },
   },
 };
 
