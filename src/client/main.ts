@@ -7,15 +7,15 @@ import {
   type PartyState,
   type Rival,
 } from '../shared/api';
-import { GAME_IDS, GAME_META, GO_MS, MAX_TOTAL, TIMING, botRounds, dayKey, lineupFor, partyClock, prettyDay, roundsFromIds, untilNextDay, type Round } from '../shared/daily';
+import { GAME_IDS, GAME_META, GO_MS, MAX_TOTAL, ROUNDS, TIMING, botRounds, clampScore, dayKey, lineupFor, partyClock, prettyDay, roundsFromIds, untilNextDay, type Round } from '../shared/daily';
 import { RUSH_POOL } from '../shared/schedule';
-import { api, fmt } from './api';
+import { ApiError, BACKOFF_MS, api, fmt } from './api';
 import { avatar, shortName } from './avatar';
 import { rating, runMatch, standings, type Match } from './engine';
 import { createFx } from './fx';
 import { h, type Btn } from './games/common';
 import { settings } from './settings';
-import { sfx } from './sfx';
+import { music, sfx } from './sfx';
 import { track } from './track';
 import { voice } from './voice';
 
@@ -32,6 +32,25 @@ const serverNow = () => Date.now() + skew;
 const guest = Math.random().toString(36).slice(2, 8);
 /** True when there is no game server (a static demo): everything runs on this device. */
 let offline = false;
+/**
+ * The static demo (tools/build-artifact.mjs) is one page with its script written into it and
+ * no game server anywhere. Every other build keeps its script in a file of its own, served
+ * by something that also answers /api: the app's server, or the mock.
+ */
+const ONE_PAGE = !/\.m?js([?#]|$)/.test(import.meta.url);
+/** Inside the real app the platform puts its bridge on the page before any script runs. */
+const IN_APP = !!(globalThis as { devvit?: { context?: unknown } }).devvit?.context;
+/**
+ * Whether a failed first call means "there is no server here" (run as a demo) and not "the
+ * server could not be reached" (say so, keep trying). Inside the app it is never the first.
+ */
+const noServer = (err: unknown) => !IN_APP && (ONE_PAGE || (err instanceof ApiError && err.status === 404));
+/** How the first call to the server is going. */
+let link: 'connecting' | 'failed' | 'ok' = 'connecting';
+/** RUSH was tapped before the day had arrived: the run starts the moment it does. */
+let wantRush = false;
+/** Where today's run stands with the server. '' means saved, or nothing to save. */
+let saving: '' | 'saving' | 'failed' = '';
 const myName = () => init?.username ?? (offline ? 'you' : `guest-${guest}`);
 
 /** What the server would have said, for a build with no server behind it. */
@@ -76,7 +95,7 @@ let dayLine = '';
 function paintStatus() {
   // The audio state only shows when something is wrong with it.
   const audio = sfx.debug();
-  const text = `${dayLine} · build ${BUILD}${/stalled|suspended|interrupted|audio:|session:/.test(audio) ? ` · ${audio}` : ''}`;
+  const text = `${dayLine ? `${dayLine} · ` : ''}build ${BUILD}${/stalled|suspended|interrupted|audio:|session:/.test(audio) ? ` · ${audio}` : ''}`;
   const el = document.getElementById('menu-day');
   if (el && el.textContent !== text) el.textContent = text;
   // The "next Rush in…" countdown on the Rush card ticks down while the menu is open.
@@ -295,18 +314,24 @@ function menu() {
     [played ? 'TODAY’S RUSH: DONE' : 'TODAY’S RUSH', dailySub()],
     ['LIVE PARTY', 'Race everyone on this post, in sync'],
   ]);
-  setPads(['PRACTICE', played ? 'MY RESULT' : 'RUSH!', 'PARTY'], [practiceMenu, daily, lobby]);
+  // Until the day has arrived the Rush row says how the connection is going.
+  const cut = !init && link === 'failed';
+  setPads(['PRACTICE', played ? 'MY RESULT' : cut ? 'RETRY' : 'RUSH!', 'PARTY'], [practiceMenu, daily, lobby]);
   // One Rush a day: once it is played the card is ticked off and practice becomes the thing to press.
   const rush = document.querySelector('.choice[data-pad="1"]');
-  rush?.classList.toggle('primary', !played);
+  rush?.classList.toggle('primary', !played && !cut);
   rush?.classList.toggle('done', played);
+  rush?.classList.toggle('wait', !init && !cut);
+  rush?.classList.toggle('fail', cut || (played && saving === 'failed'));
   document.querySelector('.choice[data-pad="0"]')?.classList.toggle('primary', played);
 }
 
 /** The line under the Rush card: what is at stake, or the score and when the next Rush starts. */
 function dailySub(): string {
-  if (!init) return 'Counts for today’s leaderboard';
+  if (!init) return link === 'failed' ? 'CAN’T CONNECT · TAP TO RETRY' : wantRush ? 'CONNECTING… STARTING SOON' : 'CONNECTING…';
   if (init.myRun) {
+    if (saving === 'failed') return `${fmt(init.myRun.total)} points · NOT SAVED YET`;
+    if (saving === 'saving') return `${fmt(init.myRun.total)} points · saving…`;
     const place = init.rank ? ` · #${init.rank} of ${fmt(init.players)}` : '';
     const next = init.isToday ? ` · next Rush in ${untilNextDay(serverNow())}` : '';
     return `${fmt(init.myRun.total)} points${place}${next}`;
@@ -348,7 +373,8 @@ function practiceMenu() {
   ]);
   setPads(['BACK', 'RANDOM 5', 'ARCADE'], [menu, practice, arcade]);
   onMainMenu = false;
-  for (const el of document.querySelectorAll('.choice')) el.classList.remove('primary', 'done');
+  wantRush = false;
+  for (const el of document.querySelectorAll('.choice')) el.classList.remove('primary', 'done', 'wait', 'fail');
   $('menu-count').textContent = 'Practice never touches the leaderboard';
 }
 
@@ -419,9 +445,26 @@ async function arcadePlay(id: string) {
 
 const params = new URLSearchParams(location.search);
 
+/** Added to a round's content seed for each fresh start of the day's run after the first. */
+const ATTEMPT_SALT = 104729;
+
 async function solo(kind: 'daily' | 'practice', lineup: Round[], rivals: Rival[]) {
   show('play');
   const startAt = Date.now() + TIMING.countdown;
+  const scored = kind === 'daily' && !offline;
+  // The day's run begun again (the app was reopened part-way through) is dealt afresh, so the
+  // first try cannot be used as a peek. The server counts the starts.
+  const base = lineup;
+  let dealt = 1;
+  const deal = (attempt: unknown) => {
+    if (typeof attempt !== 'number' || !(attempt > dealt)) return;
+    dealt = attempt;
+    base.forEach((r, i) => (lineup[i] = { ...r, seed: (r.seed + ATTEMPT_SALT * (attempt - 1)) >>> 0 }));
+  };
+  if (scored) {
+    lineup = [...base];
+    deal(init?.attempt);
+  }
   match = runMatch({
     lineup,
     clock: () => Date.now() - startAt,
@@ -440,6 +483,10 @@ async function solo(kind: 'daily' | 'practice', lineup: Round[], rivals: Rival[]
   if (kind === 'daily') track.start();
   else track.did('practice_start');
   const mine = match;
+  // Tell the server the countdown has begun. Nothing waits on the answer and a failure
+  // changes nothing. An answer that comes while the countdown is still up can still re-deal:
+  // no round has been built yet.
+  if (scored) api.start().then((res) => Date.now() < startAt && match === mine && deal(res?.attempt), () => undefined);
   const rounds = await mine.done;
   if (match !== mine) return;
   match = null;
@@ -450,55 +497,163 @@ async function solo(kind: 'daily' | 'practice', lineup: Round[], rivals: Rival[]
     final({ kind: 'PRACTICE RUN', lineup, rounds, total, raced: rivals, boardTitle: 'This run', board: standings(myName(), rounds, rivals, rounds.length, init?.avatar) });
     return;
   }
-  if (offline && init) {
-    final({ kind: `TODAY’S RUSH · ${prettyDay(init.day)}`, lineup, rounds, total, badges: ['Demo: play it again any time'], raced: rivals, boardTitle: 'You vs the house bots', board: standings(myName(), rounds, rivals, rounds.length, init?.avatar) });
+  if (!init) return menu();
+  const title = `TODAY’S RUSH · ${prettyDay(init.day)}`;
+  if (offline) {
+    final({ kind: title, lineup, rounds, total, badges: ['Demo: play it again any time'], raced: rivals, boardTitle: 'You vs the house bots', board: standings(myName(), rounds, rivals, rounds.length, init?.avatar) });
     return;
   }
-  let board: LbEntry[] = init?.leaderboard ?? [];
-  const badges: string[] = [];
-  try {
-    const res = await api.submit({ rounds });
-    board = res.leaderboard;
-    if (init) {
-      Object.assign(init, { leaderboard: res.leaderboard, rank: res.rank, players: res.players, streak: res.streak, best: res.best });
-      if (res.saved) init.myRun = { rounds, total };
-    }
-    if (res.rank) badges.push(`#${res.rank} of ${fmt(res.players)}`);
-    if (res.streak > 0) badges.push(`${res.streak}-day streak`);
-    if (init?.isToday && res.saved) badges.push(`Next Rush in ${untilNextDay(serverNow())}`);
-    if (!init?.username) badges.push('Log in to save your score');
-  } catch (err) {
-    console.error(err);
-    toast('Could not save your score. Check your connection.');
+  if (!init.username) {
+    // Logged out: there is nothing to save. The card is up at once; the board freshens when the server answers.
+    final({ kind: title, lineup, rounds, total, badges: ['Log in to save your score'], raced: rivals, boardTitle: 'Leaderboard', board: leaderboard(init.leaderboard) });
+    const shown = finalSeq;
+    api.submit({ rounds }).then((res) => {
+      if (init) Object.assign(init, { leaderboard: res.leaderboard, players: res.players });
+      if (screen === 'final' && finalSeq === shown) setBoard(leaderboard(res.leaderboard));
+    }, console.error);
+    return;
   }
-  final({ kind: `TODAY’S RUSH · ${prettyDay(init?.day ?? '')}`, lineup, rounds, total, badges, raced: rivals, boardTitle: 'Leaderboard', board: leaderboard(board), social: !!init?.myRun });
+  // The day is played, whatever the network does next: the run is kept on the device until
+  // the server has it, and the card is up at once with what is known here.
+  init.myRun = { rounds, total };
+  keepPending({ day: init.day, rounds, name: init.username });
+  void save();
+  showDaily(lineup, rivals, true);
 }
 
 const dailyLineup = (): Round[] => (init ? roundsFromIds(init.day, init.lineup) : []);
 
-function daily() {
-  if (!init) return;
-  const lineup = dailyLineup();
-  if (init.myRun) {
-    const badges = [];
-    if (init.rank) badges.push(`#${init.rank} of ${fmt(init.players)}`);
-    if (init.streak > 0) badges.push(`${init.streak}-day streak`);
-    if (init.isToday) badges.push(`Next Rush in ${untilNextDay(serverNow())}`);
-    final({
-      kind: `TODAY’S RUSH · ${prettyDay(init.day)}`,
-      lineup,
-      rounds: init.myRun.rounds,
-      total: init.myRun.total,
-      badges,
-      boardTitle: offline ? 'You vs the house bots' : 'Leaderboard',
-      board: offline ? standings(myName(), init.myRun.rounds, init.rivals, 5, init.avatar) : leaderboard(init.leaderboard),
-      announce: false,
-      social: true,
-      raced: init.rivals,
-    });
+// ---- a run the server does not have yet
+// It is written down before it is sent and crossed out when the server has answered, so a
+// dropped connection or a closed app never loses a score: the next open sends it again.
+const PENDING = 'km_pending';
+type Pending = { day: string; rounds: number[]; name: string };
+
+function keepPending(run: Pending) {
+  try {
+    localStorage.setItem(PENDING, JSON.stringify(run));
+  } catch {
+    /* no storage in this web view: the run can still be re-sent while the app stays open */
+  }
+}
+
+function readPending(): Pending | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(PENDING) ?? 'null') as Partial<Pending> | null;
+    if (!v || typeof v.day !== 'string' || typeof v.name !== 'string' || !Array.isArray(v.rounds) || v.rounds.length !== ROUNDS) return null;
+    return { day: v.day, name: v.name, rounds: v.rounds.map(clampScore) };
+  } catch {
+    return null;
+  }
+}
+
+function clearPending() {
+  try {
+    localStorage.removeItem(PENDING);
+  } catch {
+    /* nothing was kept */
+  }
+}
+
+/** At boot: a run this player finished but the server never got is sent again. */
+function resendPending() {
+  const run = readPending();
+  if (!run || !init) return;
+  const mine = run.day === init.day && run.name === init.username;
+  if (!mine) {
+    // Another day's or another player's. A day that is over cannot be saved from here any more.
+    if (run.day < dayKey(new Date(serverNow())) && run.day !== init.day) clearPending();
     return;
   }
-  void solo('daily', lineup, init.rivals);
+  if (init.myRun) return clearPending(); // the server has it after all
+  init.myRun = { rounds: run.rounds, total: run.rounds.reduce((a, b) => a + b, 0) };
+  void save();
+}
+
+let saveOut = false;
+/** The server's total for today when it already held a different run: that one counts. */
+let firstRun: number | null = null;
+
+/** Sends today's run. The card on screen says how that is going, and offers a retry if it fails. */
+async function save() {
+  if (!init?.myRun || saveOut) return;
+  const run = init.myRun;
+  saveOut = true;
+  saving = 'saving';
+  paintSave();
+  try {
+    const res = await api.submit({ rounds: run.rounds });
+    clearPending();
+    saving = '';
+    Object.assign(init, { leaderboard: res.leaderboard, rank: res.rank, players: res.players, streak: res.streak, best: res.best });
+    if (res.teams) init.teams = res.teams;
+    firstRun = !res.saved && res.total !== run.total ? res.total : null;
+  } catch (err) {
+    console.error(err);
+    saving = 'failed';
+  }
+  saveOut = false;
+  paintSave();
+}
+
+/** True while the card on screen is the day's own result, so a save that lands can fill it in. */
+let dailyOnScreen = false;
+
+function paintSave() {
+  if (screen === 'final' && dailyOnScreen) paintDailyBits();
+  else if (screen === 'menu' && onMainMenu) menu();
+}
+
+/** The parts of the day's result that come from the server: place, streak and the board. */
+function paintDailyBits() {
+  if (!init) return;
+  const badges: HTMLElement[] = [];
+  const chip = (text: string) => badges.push(h('span', 'chip', text));
+  if (saving === 'saving') chip('Saving your score…');
+  else if (saving === 'failed') {
+    const again = h('button', 'save-retry', 'NOT SAVED · TAP TO RETRY');
+    again.addEventListener('click', () => void save());
+    badges.push(again);
+  } else {
+    if (init.rank) chip(`#${init.rank} of ${fmt(init.players)}`);
+    if (init.streak > 0) chip(`${init.streak}-day streak`);
+    if (init.isToday) chip(`Next Rush in ${untilNextDay(serverNow())}`);
+    if (firstRun !== null) chip(`Your first run today counts: ${fmt(firstRun)}`);
+  }
+  $('final-badges').replaceChildren(...badges);
+  $('final-board-title').textContent = saving === 'saving' ? 'Saving…' : 'Leaderboard';
+  setBoard(leaderboard(init.leaderboard, saving ? 'Your score is not on the board yet.' : 'No scores yet.'));
+  paintSocial(saving !== 'failed' && !!init.myRun, !saving);
+}
+
+/** The day's result card: the run from this device, the rest from the server as it arrives. */
+function showDaily(lineup: Round[], raced: Rival[], announce: boolean) {
+  if (!init?.myRun) return;
+  final({
+    kind: `TODAY’S RUSH · ${prettyDay(init.day)}`,
+    lineup,
+    rounds: init.myRun.rounds,
+    total: init.myRun.total,
+    boardTitle: '',
+    board: h('ol', 'standings'),
+    announce,
+    raced,
+  });
+  dailyOnScreen = true;
+  paintDailyBits();
+}
+
+function daily() {
+  if (!init) {
+    // The day has not arrived yet. Remember the tap, say so on the row, and (if the last
+    // try gave up) try again now.
+    wantRush = true;
+    setLink('connecting');
+    void connect();
+    return;
+  }
+  if (init.myRun) return showDaily(dailyLineup(), init.rivals, false);
+  void solo('daily', dailyLineup(), init.rivals);
 }
 
 function practice() {
@@ -510,9 +665,9 @@ function practice() {
   void solo('practice', lineup, rivals);
 }
 
-function leaderboard(entries: LbEntry[]): HTMLElement {
+function leaderboard(entries: LbEntry[], empty = 'No scores yet.'): HTMLElement {
   const list = h('ol', 'standings');
-  if (!entries.length) list.append(h('li', 'empty', 'No scores yet.'));
+  if (!entries.length) list.append(h('li', 'empty', empty));
   entries.forEach((e) => {
     const li = h('li', e.name === init?.username ? 'you' : '');
     const bar = h('i');
@@ -551,6 +706,13 @@ function raceRecap(total: number, rivals: Rival[]): HTMLElement {
 
 // ------------------------------------------------------------------ final
 
+/** Counts the result cards shown, so a late answer can tell whether its card is still up. */
+let finalSeq = 0;
+function setBoard(board: HTMLElement) {
+  board.id = 'final-board';
+  $('final-board').replaceWith(board);
+}
+
 const VERDICTS = [
   { min: 4600, text: 'LEGENDARY!' },
   { min: 3800, text: 'FRONT PAGE MATERIAL!' },
@@ -577,6 +739,8 @@ function final(o: {
   raced?: Rival[];
 }) {
   show('final');
+  finalSeq++;
+  dailyOnScreen = false;
   paintSocial(!!o.social);
   $('final-kind').textContent = o.kind;
   countUp($('final-total'), o.total);
@@ -601,9 +765,7 @@ function final(o: {
     })
   );
   $('final-board-title').textContent = o.boardTitle;
-  const old = $('final-board');
-  o.board.id = 'final-board';
-  old.replaceWith(o.board);
+  setBoard(o.board);
   setPads(['MENU', o.again ? 'REMATCH' : 'PRACTICE', 'PARTY'], [menu, o.again ?? practice, lobby]);
 }
 
@@ -614,20 +776,21 @@ try {
 } catch {
   /* ask again */
 }
-function paintSocial(on: boolean) {
+/** `live` is false while the run is still being saved: the row keeps its place, greyed, and wakes when the save lands. */
+function paintSocial(on: boolean, live = true) {
   const row = $('final-social');
   row.hidden = !on || offline || !init?.username;
   if (row.hidden) return;
   const share = $<HTMLButtonElement>('social-share');
   share.textContent = init?.shared || socialDone.share ? 'SCORE POSTED' : 'POST MY SCORE';
-  share.disabled = !!init?.shared || socialDone.share;
+  share.disabled = !live || !!init?.shared || socialDone.share;
   const flair = $<HTMLButtonElement>('social-flair');
   const flairOn = socialDone.flair || !!init?.flair;
   flair.textContent = flairOn ? 'FLAIR ON' : 'WEAR STREAK FLAIR';
-  flair.disabled = flairOn;
+  flair.disabled = !live || flairOn;
   const join = $<HTMLButtonElement>('social-join');
   join.textContent = socialDone.join ? 'JOINED' : `JOIN r/${init?.subreddit ?? 'this community'}`;
-  join.disabled = socialDone.join;
+  join.disabled = !live || socialDone.join;
 }
 for (const key of ['share', 'flair', 'join'] as const) {
   $(`social-${key}`).addEventListener('click', async () => {
@@ -697,7 +860,7 @@ function stopParty() {
 }
 
 function lobby() {
-  if (offline) return toast('Live Party needs a Reddit post. It is switched off in this demo.');
+  if (offline) return toast('Live Party needs other players. It is switched off in this demo.');
   show('lobby');
   setPads(['BACK', 'START', ''], [menu, startParty, null]);
   $('lobby-status').textContent = 'Finding the lobby…';
@@ -832,26 +995,100 @@ async function joinParty(state: PartyState) {
   stopParty();
 }
 
+// ---------------------------------------------------- leaving and returning
+
+/**
+ * The app went to the background (another app, a call, the lock screen) or came back. The
+ * music and the voice stop at once. A solo run freezes until the player is back and taps; a
+ * party's clock is shared, so it runs on and this player catches up on return.
+ */
+function visibility(hidden: boolean) {
+  // Some web views say it twice (page and visibility events both), some not at all: every
+  // step here is safe to repeat, and the engine watches for missing frames by itself.
+  if (hidden) {
+    // No finger is on the glass once the app is in the background.
+    fingers.clear();
+    ([0, 1, 2] as Btn[]).forEach(release);
+    music.stop();
+    voice.hush();
+    match?.away();
+    return;
+  }
+  match?.back();
+  // A party never stopped: ask where it is now.
+  if (partyTimer) void beat(screen === 'play' ? party?.id : undefined);
+  if (!init && !offline && link === 'failed') void connect(true);
+}
+document.addEventListener('visibilitychange', () => visibility(document.hidden));
+window.addEventListener('pagehide', () => visibility(true));
+window.addEventListener('pageshow', () => visibility(document.hidden));
+
 // ------------------------------------------------------------------- boot
 
-menu();
-api.init().then(
-  (res) => {
-    init = res;
-    skew = res.now - Date.now();
-    track.ready();
-    if (screen !== 'menu') return;
-    // Already played today: open on the result card, with its next steps, not the menu.
-    if (res.myRun && !params.has('menu')) daily();
-    else menu();
-  },
-  (err) => {
-    // No server behind this build: run as a self-contained demo.
-    console.warn('no game server, running offline', err);
-    offline = true;
-    track.disable();
-    init = offlineInit();
-    if (screen === 'menu') menu();
-    toast('Demo mode: nothing is saved.');
+function setLink(next: typeof link) {
+  link = next;
+  if (screen === 'menu' && onMainMenu) menu();
+}
+
+/** The day is known (from the server, or made up by the demo): show it, and honour a RUSH tap made while waiting. */
+function landed() {
+  const go = wantRush;
+  wantRush = false;
+  // Somewhere else by now (the practice menu, the arcade, a run): leave the player there.
+  if (screen !== 'menu' || !onMainMenu) return;
+  // Already played today: open on the result card, with its next steps, not the menu.
+  if (go || (init?.myRun && !params.has('menu'))) daily();
+  else menu();
+}
+
+let linkOut = false;
+let linkTimer = 0;
+let linkFails = 0;
+
+/**
+ * Asks the server for the day. Where there is a server this never gives up and never turns
+ * the game into a demo: after three tries the Rush row says it cannot connect, a tap tries
+ * again at once, and a quiet try goes out every few seconds meanwhile. Practice works throughout.
+ */
+async function connect(quiet = false) {
+  if (init || linkOut) return;
+  linkOut = true;
+  clearTimeout(linkTimer);
+  if (!quiet) setLink('connecting');
+  let res: InitResponse;
+  try {
+    res = await api.init(ONE_PAGE || quiet ? 1 : 3);
+  } catch (err) {
+    linkOut = false;
+    if (noServer(err)) {
+      // No server behind this build: run as a self-contained demo.
+      console.warn('no game server, running offline', err);
+      offline = true;
+      link = 'ok';
+      track.disable();
+      init = offlineInit();
+      landed();
+      toast('Demo mode: nothing is saved.');
+      return;
+    }
+    console.warn('the game server did not answer', err);
+    // RUSH was tapped while this quiet try was out: that tap is owed a proper go.
+    if (quiet && wantRush) return void connect();
+    // A tap that was waiting on this try is not held for ever: the row asks for a fresh one.
+    wantRush = false;
+    setLink('failed');
+    linkFails++;
+    linkTimer = window.setTimeout(() => void connect(true), BACKOFF_MS[2] * Math.min(4, linkFails));
+    return;
   }
-);
+  linkOut = false;
+  init = res;
+  link = 'ok';
+  skew = res.now - Date.now();
+  track.ready();
+  resendPending();
+  landed();
+}
+
+menu();
+void connect();
