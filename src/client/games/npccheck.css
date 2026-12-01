@@ -1,72 +1,99 @@
 /* Feed street: the rule as a banner up top, three dancers on mats, the progress gauge below. */
 .g-npccheck { justify-content: space-between !important; gap: 0.35em !important; padding: 0 0.4em 0.5em !important; color: #0b1020; }
-.g-npccheck .rule { align-self: stretch; margin: 0 -0.4em; padding: 0.35em 0.3em 0.45em; background: #0b1020; color: #fff; font-size: 1.1em; text-align: center; box-shadow: 0 0.25em 0 #0b102033; }
+.g-npccheck .rule { position: relative; z-index: 3; align-self: stretch; margin: 0 -0.4em; font-size: 1em; background: #0b1020; color: #fff; text-align: center; box-shadow: 0 0.25em 0 #0b102033; }
+.g-npccheck .words { display: block; padding: 0.35em 0.3em 0.45em; font-size: 1.1em; }
 .g-npccheck .rule b { font-weight: inherit; color: #0b1020; background: var(--gold); padding: 0 0.25em; }
-.g-npccheck .row { flex: 1; min-height: 0; max-height: 17em; width: 100%; max-width: 27em; display: flex; gap: 0.4em; padding: 0 0.5em; }
-.g-npccheck .pod { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 0.3em 0.1em 0.3em; }
-.g-npccheck .top { flex: none; position: relative; z-index: 1; height: 2.9em; display: flex; align-items: center; justify-content: center; }
-.g-npccheck .say { visibility: hidden; font-size: 0.7em; line-height: 1.15; text-align: center; white-space: pre-line; color: #0b1020; background: #fff; padding: 0.2em 0.4em; box-shadow: 0 0 0 0.16em #0b1020, 0.2em 0.25em 0 0.16em #0b102055; }
-.g-npccheck .fig { flex: none; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
-.g-npccheck .floor { flex: none; width: 86%; height: 0.7em; margin-top: -0.2em; background: var(--c); box-shadow: 0 0 0 0.16em #0b1020, 0.2em 0.25em 0 0.16em #0b102055; }
+/* The lighting rig hangs from the banner, one bar light above each mat. */
+.g-npccheck .rig { position: absolute; top: 100%; left: 50%; width: min(100%, 27em); transform: translateX(-50%); display: flex; }
+.g-npccheck .bay { flex: 1; display: flex; justify-content: center; }
+/* The sun is only there when the stage is tall enough to have a sky to hang it in. */
+.g-npccheck .sun { display: none; position: absolute; left: 50%; top: 4.8em; transform: translateX(-50%); font-size: clamp(0.6em, (100cqh - 23em) / 9, 1em); }
+/* The row runs edge to edge, so three dancers get every pixel of a phone's width. */
+.g-npccheck .row { flex: 1; min-height: 0; max-height: 17em; width: calc(100% + 0.8em); max-width: 27em; margin: 0 -0.4em; display: flex; }
+.g-npccheck .pod { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 0.3em 0; }
+.g-npccheck .top { flex: none; position: relative; z-index: 2; height: 3.4em; margin-bottom: 0.3em; display: flex; align-items: center; justify-content: center; }
+.g-npccheck .say { visibility: hidden; font-size: 0.95em; letter-spacing: 0; line-height: 1.15; text-align: center; white-space: pre; color: #0b1020; background: #fff; padding: 0.2em 0.25em; box-shadow: 0 0 0 0.2em #0b1020, 0.2em 0.25em 0 0.2em #0b102055; }
+/* --u is one art pixel of the head; --l and --r say which arms are up. A taller stage gets bigger dancers. */
+.g-npccheck .fig { --u: calc(4em / 41); --l: 0; --r: 0; flex: none; position: relative; z-index: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; font-size: clamp(1em, (100cqh - 5.75em) / 19, 1.2em); }
+.g-npccheck .floor { flex: none; position: relative; width: 5.2em; height: 0.7em; margin-top: -0.2em; background: var(--c); box-shadow: 0 0 0 0.2em #0b1020, 0.2em 0.25em 0 0.2em #0b102055; }
+.g-npccheck .row.land .fig { animation: g-npccheck-land 0.14s steps(2); }
+@keyframes g-npccheck-land { from { transform: translateY(calc(var(--u) * -6)); } }
 
-/* The dancer: an NPC head, a shirt and arms in the button colour, grey legs. Pivots about the feet. */
-.g-npccheck .body { position: relative; display: flex; flex-direction: column; align-items: center; transform-origin: 50% 100%; }
-.g-npccheck .body > .actor { position: relative; z-index: 1; }
-.g-npccheck .torso { position: relative; width: 2.6em; height: 2.5em; margin-top: -0.45em; background: var(--c); box-shadow: 0 0 0 0.16em #0b1020, inset -0.4em 0 0 0 #0b102033; }
-.g-npccheck .shoulder { position: absolute; top: 0.35em; width: 0; height: 0; }
-.g-npccheck .shoulder.l { left: 0.1em; transform: rotate(23deg); }
-.g-npccheck .shoulder.r { right: 0.1em; transform: rotate(-23deg); }
-.g-npccheck .arm { position: absolute; left: -0.3em; top: -0.3em; width: 0.6em; height: 2.2em; background: var(--c); box-shadow: 0 0 0 0.14em #0b1020; transform-origin: 50% 0.3em; }
-.g-npccheck .legs { display: flex; gap: 0.5em; margin-top: 0.12em; }
-.g-npccheck .leg { width: 0.7em; height: 1.5em; background: #3a4370; box-shadow: 0 0 0 0.14em #0b1020; }
-.g-npccheck .body, .g-npccheck .arm { transition: transform 0.12s ease-out; }
+/* The dancer: an NPC head on a shirt in the button colour, every piece on the head's pixel grid.
+   A pose only ever moves a piece by whole pixels or swaps one drawing for another. */
+.g-npccheck .body { position: relative; display: flex; flex-direction: column; align-items: center; }
+.g-npccheck .upper { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; }
+.g-npccheck .upper > .actor { position: relative; z-index: 1; }
+.g-npccheck .trunk { position: relative; display: flex; margin-top: calc(var(--u) * -2); }
+.g-npccheck .legs { margin-top: calc(var(--u) * -2); }
+.g-npccheck .arm { position: absolute; }
+.g-npccheck .arm.dn { top: var(--u); }
+.g-npccheck .arm.dn.l { left: calc(var(--u) * -6); }
+.g-npccheck .arm.dn.r { right: calc(var(--u) * -6); }
+.g-npccheck .arm.up { z-index: 2; top: calc(var(--u) * -31); }
+.g-npccheck .arm.up.l { left: calc(var(--u) * -11); }
+.g-npccheck .arm.up.r { right: calc(var(--u) * -11); }
+.g-npccheck .arm.l.up { opacity: var(--l); }
+.g-npccheck .arm.l.dn { opacity: calc(1 - var(--l)); }
+.g-npccheck .arm.r.up { opacity: var(--r); }
+.g-npccheck .arm.r.dn { opacity: calc(1 - var(--r)); }
+.g-npccheck .body, .g-npccheck .upper, .g-npccheck .upper > .actor { transition: transform 0.12s steps(2); }
 
-/* NPC loops: two poses, swapped on the beat by the p1 class. */
-.g-npccheck .m-sway .body { transform: rotate(-10deg); }
-.g-npccheck .m-sway.p1 .body { transform: rotate(10deg); }
-.g-npccheck .m-bob.p1 .body { transform: translateY(-12%); }
-.g-npccheck .m-jack.p1 .arm.l { transform: rotate(135deg); }
-.g-npccheck .m-jack.p1 .arm.r { transform: rotate(-135deg); }
-.g-npccheck .m-disco .arm.l { transform: rotate(105deg); }
-.g-npccheck .m-disco.p1 .arm.l { transform: none; }
-.g-npccheck .m-disco.p1 .arm.r { transform: rotate(-105deg); }
-.g-npccheck .m-squat.p1 .body { transform: scaleY(0.68); }
+/* NPC loops: two poses, swapped on the beat by the p1 class. The sway is a stepped lean: feet
+   planted, the shirt three pixels over, the head five. */
+.g-npccheck .m-sway .upper { transform: translateX(calc(var(--u) * -3)); }
+.g-npccheck .m-sway .upper > .actor { transform: translateX(calc(var(--u) * -2)); }
+.g-npccheck .m-sway.p1 .upper { transform: translateX(calc(var(--u) * 3)); }
+.g-npccheck .m-sway.p1 .upper > .actor { transform: translateX(calc(var(--u) * 2)); }
+.g-npccheck .m-bob.p1 .body { transform: translateY(calc(var(--u) * -10)); }
+.g-npccheck .m-squat.p1 .upper { transform: translateY(calc(var(--u) * 10)); }
+.g-npccheck .m-jack.p1 { --l: 1; --r: 1; }
+.g-npccheck .m-jack.p1 .body { transform: translateY(calc(var(--u) * -4)); }
+.g-npccheck .m-disco { --l: 1; }
+.g-npccheck .m-disco.p1 { --l: 0; --r: 1; }
+.g-npccheck .m-disco .body { transform: translateX(calc(var(--u) * -2)); }
+.g-npccheck .m-disco.p1 .body { transform: translateX(calc(var(--u) * 2)); }
 
-/* Real-player moves: free-running and frantic. */
-.g-npccheck .w-hop .body { animation: g-npccheck-hop 0.3s ease-in-out infinite; }
-.g-npccheck .w-hop .arm.l, .g-npccheck .found .fig .arm.l { transform: rotate(140deg); }
-.g-npccheck .w-hop .arm.r, .g-npccheck .found .fig .arm.r { transform: rotate(-140deg); }
-.g-npccheck .w-spin .body { animation: g-npccheck-spin 0.44s ease-in-out infinite; }
-.g-npccheck .w-spin .arm.l { transform: rotate(110deg); }
-.g-npccheck .w-spin .arm.r { transform: rotate(-110deg); }
-.g-npccheck .w-crouch .body { animation: g-npccheck-crouch 0.24s ease-in-out infinite; }
-.g-npccheck .w-flail .body { animation: g-npccheck-wiggle 0.32s ease-in-out infinite; }
-.g-npccheck .w-flail .arm.l { animation: g-npccheck-flail-l 0.16s ease-in-out infinite alternate; }
-.g-npccheck .w-flail .arm.r { animation: g-npccheck-flail-r 0.16s ease-in-out infinite alternate; }
-.g-npccheck .w-zoom .body { animation: g-npccheck-zoom 0.42s ease-in-out infinite; }
-@keyframes g-npccheck-hop { 50% { transform: translateY(-15%); } }
-@keyframes g-npccheck-spin { 0%, 28% { transform: scaleX(1); } 50%, 78% { transform: scaleX(-1); } 100% { transform: scaleX(1); } }
-@keyframes g-npccheck-crouch { 50% { transform: scaleY(0.52); } }
-@keyframes g-npccheck-wiggle { 25% { transform: rotate(-7deg); } 75% { transform: rotate(7deg); } }
-@keyframes g-npccheck-flail-l { from { transform: rotate(100deg); } to { transform: rotate(175deg); } }
-@keyframes g-npccheck-flail-r { from { transform: rotate(-175deg); } to { transform: rotate(-100deg); } }
-@keyframes g-npccheck-zoom { 0%, 100% { transform: translateX(-9%) rotate(-8deg); } 50% { transform: translateX(9%) rotate(8deg); } }
+/* Real-player moves: free-running and frantic, one drawn frame at a time. */
+.g-npccheck .w-hop, .g-npccheck .w-flail, .g-npccheck .cheer { --l: 1; --r: 1; }
+.g-npccheck .w-spin { --l: 1; }
+.g-npccheck .w-hop .body { animation: g-npccheck-hop 0.3s steps(1, end) infinite; }
+.g-npccheck .w-spin .body { animation: g-npccheck-spin 0.44s steps(1, end) infinite; }
+.g-npccheck .w-flail .body { animation: g-npccheck-jitter 0.32s steps(1, end) infinite; }
+.g-npccheck .w-flail .arm.l { animation: g-npccheck-pump 0.16s steps(1, end) infinite; }
+.g-npccheck .w-flail .arm.r { animation: g-npccheck-pump 0.16s steps(1, end) -0.08s infinite; }
+.g-npccheck .w-crouch .upper { animation: g-npccheck-crouch 0.24s steps(1, end) infinite; }
+.g-npccheck .w-zoom .body { animation: g-npccheck-zoom 0.42s steps(1, end) infinite; }
+@keyframes g-npccheck-hop { 0%, 100% { transform: none; } 25%, 75% { transform: translateY(calc(var(--u) * -8)); } 50% { transform: translateY(calc(var(--u) * -12)); } }
+@keyframes g-npccheck-spin { 0%, 100% { transform: none; } 50% { transform: scaleX(-1); } }
+@keyframes g-npccheck-jitter { 0%, 100% { transform: translateX(calc(var(--u) * -2)); } 50% { transform: translateX(calc(var(--u) * 2)); } }
+@keyframes g-npccheck-pump { 0%, 100% { transform: none; } 50% { transform: translateY(calc(var(--u) * -4)); } }
+@keyframes g-npccheck-crouch { 0%, 100% { transform: none; } 50% { transform: translateY(calc(var(--u) * 10)); } }
+@keyframes g-npccheck-zoom { 0%, 100% { transform: translateX(calc(var(--u) * -5)); } 25%, 75% { transform: none; } 50% { transform: translateX(calc(var(--u) * 5)); } }
 
-/* The reveal: spotlight on the player, the NPCs recite their line. */
-.g-npccheck .npc .say { visibility: visible; animation: g-npccheck-say 0.12s ease-out; }
-.g-npccheck .found { background: conic-gradient(from 155deg at 50% -8%, #0000 0deg, #fff4c4aa 0deg 50deg, #0000 50deg); }
-.g-npccheck .found .say, .g-npccheck .missed .say { visibility: visible; font-size: 0.8em; background: var(--gold); animation: g-npccheck-say 0.12s ease-out; }
-.g-npccheck .found .fig .body { animation: g-npccheck-jump 0.3s ease-out both; }
+/* The reveal: a hard-edged column of light on the player, the NPCs recite their line. */
+.g-npccheck .npc .say { visibility: visible; animation: g-npccheck-say 0.12s steps(2); }
+.g-npccheck .found::before { content: ''; position: absolute; left: 50%; bottom: 0.3em; width: calc(4em / 41 * 56); height: 100cqh; transform: translateX(-50%); background: linear-gradient(90deg, #ffcf3f 0 0.3em, #fff0a8 0.3em calc(100% - 0.3em), #ffcf3f 0); }
+.g-npccheck .found .say, .g-npccheck .missed .say { visibility: visible; font-size: 1em; background: var(--gold); animation: g-npccheck-say 0.12s steps(2); }
+.g-npccheck .found .body { animation: g-npccheck-jump 0.3s steps(1, end) both; }
+.g-npccheck .missed .body { animation: g-npccheck-jump 0.22s steps(1, end) 2; }
 .g-npccheck .missed .floor { background: var(--gold); }
-@keyframes g-npccheck-jump { 45% { transform: translateY(-9%) scale(1.08); } }
-@keyframes g-npccheck-say { from { transform: scale(0.4); } }
+@keyframes g-npccheck-jump { 0%, 100% { transform: none; } 20%, 70% { transform: translateY(calc(var(--u) * -4)); } 40% { transform: translateY(calc(var(--u) * -6)); } }
+@keyframes g-npccheck-say { from { transform: scale(0.5); } }
 /* Progress: a gold gauge that fills from the left. */
-.g-npccheck .gauge { width: min(100%, 22em); height: 1.1em; padding: 0.18em; background: #0b1020; box-shadow: 0.2em 0.25em 0 0 #0b102055; }
-.g-npccheck .gauge i { display: block; height: 100%; background: var(--gold); transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.08s linear; }
-.g-npccheck .tally { font-size: 0.85em; padding: 0.1em 0.6em; background: #0b1020; color: #fff0a8; text-align: center; }
-/* A tall phone stage has room: bigger dancers, the bubbles lifted clear of their heads. */
+.g-npccheck .gauge { width: min(100%, 22em); height: 1.1em; padding: 0.2em; background: #0b1020; box-shadow: 0.2em 0.25em 0 0 #0b102055; }
+.g-npccheck .gauge i { display: block; height: 100%; background: var(--gold); transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.12s steps(3); }
+.g-npccheck .tally { font-size: 0.95em; padding: 0.1em 0.6em; background: #0b1020; color: #fff0a8; text-align: center; }
+/* A tall phone stage has room: a bigger banner and scoreboard, the dancers down on the pavement. */
 @container (max-aspect-ratio: 2/3) {
-  .g-npccheck .row { padding: 0 1em; }
-  .g-npccheck .fig { transform: scale(1.08); transform-origin: 50% 100%; }
-  .g-npccheck .top { margin-bottom: 1.4em; }
+  .g-npccheck .words { font-size: 1.3em; }
+  .g-npccheck .sun { display: block; }
+  .g-npccheck .row { max-height: 22em; }
+  .g-npccheck .gauge { height: 1.5em; }
+  .g-npccheck .tally { font-size: 1.15em; }
+}
+/* A wide stage is short, not narrow: the three have elbow room, so they grow to fill its height. */
+@container (min-aspect-ratio: 1/1) {
+  .g-npccheck .fig { font-size: 1.3em; }
+  .g-npccheck .floor { width: 5.6em; }
 }
