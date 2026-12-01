@@ -383,12 +383,14 @@ function nana(): HTMLElement {
   return el;
 }
 
-const STACK_MS = 240; // the bananas climb to the top in this long
+// The bananas zip to the top quickly so the stamp gets most of the pause: the pause itself
+// is the player's waiting time, so it stays as short as it was.
+const STACK_MS = 160; // the bananas climb to the top in this long
 const RIGHT_MS = 520; // then the verdict stays up until the next thing
 const WRONG_MS = 800;
 
 export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
-  // Each call costs a look (about a second) plus the half-second stack-up, so six right
+  // Each call costs a look (about a second) plus the half-second measuring pause, so six right
   // answers is a great round. Later levels get harder through closer guesses, not a higher par.
   const par = 6;
   const things = shuffled(rng, THINGS);
@@ -421,7 +423,10 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
   const title = h('div', 'title');
   head.append(cat.el, title);
   const scene = h('div', 'scene');
-  scene.append(sprite('bananascale-lamp', { px: 0.26 }, 'lamp left'), sprite('bananascale-lamp', { px: 0.26, flip: true }, 'lamp right'));
+  // A level line at the top of the thing, shown with the answer. It goes in first so it runs
+  // behind the lamps.
+  const topline = h('i', 'topline');
+  scene.append(topline, sprite('bananascale-lamp', { px: 0.26 }, 'lamp left'), sprite('bananascale-lamp', { px: 0.26, flip: true }, 'lamp right'));
   const pair = h('div', 'pair');
   const stack = h('div', 'stack');
   const thing = h('div', 'thing');
@@ -432,7 +437,7 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
   const floor = h('div', 'meter floor');
   const fill = h('i');
   floor.append(fill);
-  // The ruler is as tall as the thing. Its marks, one per banana, only appear with the answer.
+  // The tape measure is as tall as the thing, one mark per banana. It comes out with the answer.
   pair.append(h('i', 'rule'), stack, thing);
   scene.append(pair, floor);
   const picks = h('div', 'picks');
@@ -452,8 +457,10 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
     title.textContent = r.cap;
     cat.mood('idle');
     pair.className = 'pair';
-    pair.style.setProperty('--ar', String(spriteAspect(r.thing.art)));
-    pair.style.setProperty('--k', String(r.tall));
+    topline.className = 'topline';
+    // Set on the paper so the thing, its bananas and the level line all size from the same numbers.
+    scene.style.setProperty('--ar', String(spriteAspect(r.thing.art)));
+    scene.style.setProperty('--k', String(r.tall));
     // The bottom banana is the one for scale; the rest stay hidden until the reveal.
     stack.replaceChildren(...Array.from({ length: r.tall }, nana));
     // The stylesheet sizes the thing from --h and --ar, not the sprite's own pixel size.
@@ -471,9 +478,10 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
   // The stack has reached the top of the thing: stamp the verdict.
   function verdict(tall: number, ok: boolean) {
     title.textContent = `${tall} BANANAS TALL`;
-    stamp.textContent = ok ? 'APPROVED\nUNIT' : 'NOT TO\nSCALE';
+    stamp.textContent = ok ? 'TO SCALE!' : 'NOPE';
     stamp.className = ok ? 'stamp on' : 'stamp on no';
     pair.classList.add('done');
+    topline.className = 'topline on';
     if (ok) {
       pair.classList.add('spin');
       fx.burst(thing, 'gold', 14);
@@ -493,8 +501,10 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
       } else {
         wrong++;
         cat.mood('shock');
-        bad(chips[b], 'NOPE');
+        // No floating word here: the stamp says it a moment later.
+        bad(chips[b]);
       }
+      pulse(cat.el, ok ? 'bump' : 'shake');
       reveal = { from: t, until: t + (ok ? RIGHT_MS : WRONG_MS), ok, shown: 1 };
       chips.forEach((chip, i) => chip.classList.add(i === r.win ? 'yes' : 'no'));
       pulse(chips[b], 'bump');
