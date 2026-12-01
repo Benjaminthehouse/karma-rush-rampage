@@ -1,37 +1,45 @@
-/* A zen garden: the haiku robot and its comment sign up top, three rows of stones in the raked sand below. */
+/* The haiku robot and its comment up top; below, the haiku being written on a hanging paper scroll. */
 .g-haikubot { justify-content: space-between !important; gap: 0.4em !important; padding: 0.5em 0.5em 0.5em !important; color: #0b1020; }
 .g-haikubot .top { margin-top: 0.3em; display: flex; align-items: flex-end; justify-content: center; gap: 0.5em; width: 100%; }
-.g-haikubot .painter { position: relative; flex: none; display: flex; align-items: flex-end; transform-origin: 50% 100%; }
-.g-haikubot .brush { margin-left: -0.9em; margin-bottom: 1.2em; transform: rotate(-10deg); }
-.g-haikubot .brush.dab { animation: g-haikubot-dab 0.1s ease-out; }
-@keyframes g-haikubot-dab { 50% { transform: rotate(-35deg) translate(-0.2em, 0.3em); } }
-/* The bot's comment, hung on a wooden sign: name, votes (one per syllable) and haiku posted. */
-.g-haikubot .sign { flex: 0 1 11em; min-width: 0; display: flex; flex-direction: column; gap: 0.3em; padding: 0.45em 0.6em; background: #fff6dc; box-shadow: 0 0 0 0.2em #0b1020, 0.35em 0.4em 0 0.2em #0b102055; }
+.g-haikubot .painter { position: relative; flex: none; display: flex; align-items: flex-end; margin-bottom: 0.4em; }
+.g-haikubot .brush { margin-left: -0.6em; margin-bottom: 1em; }
+.g-haikubot .brush.dab { animation: g-haikubot-dab 0.12s steps(2); }
+@keyframes g-haikubot-dab { 50% { transform: translate(-0.3em, 0.35em); } }
+/* The bot's comment: name, the haiku it last posted, votes (one per syllable) and haiku posted. */
+.g-haikubot .sign { flex: 1 1 auto; max-width: 17em; min-width: 0; display: flex; flex-direction: column; gap: 0.3em; padding: 0.45em 0.55em; background: #fff6dc; box-shadow: 0 0 0 0.2em #0b1020, 0.35em 0.4em 0 0.2em #0b102055; }
 .g-haikubot .head, .g-haikubot .foot { display: flex; align-items: center; gap: 0.4em; }
-.g-haikubot .name { font-weight: inherit; font-size: 0.9em; white-space: nowrap; }
-.g-haikubot .flair { padding: 0 0.35em; font-size: 0.7em; color: #fff; background: #646e9c; }
+.g-haikubot .name { font-weight: inherit; font-size: 0.85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.g-haikubot .flair { flex: none; padding: 0 0.35em; font-size: 0.7em; color: #fff; background: #1f9a55; box-shadow: 0 0 0 0.12em #0b1020; }
+/* The three lines, room kept for one of them to wrap so the scroll below never moves. */
+.g-haikubot .said { height: 4.6em; display: flex; flex-direction: column; justify-content: center; font-size: 0.72em; line-height: 1.15; overflow-wrap: anywhere; padding-left: 0.5em; box-shadow: inset 0.2em 0 0 #0b1020; }
+.g-haikubot .said.waiting { color: #7a6233; }
 .g-haikubot .foot .arrow { flex: none; }
-.g-haikubot .votes { font-size: 1.5em; line-height: 1; color: #c8551a; font-variant-numeric: tabular-nums; }
-.g-haikubot .tally { align-self: flex-start; padding: 0.1em 0.5em; font-size: 0.8em; white-space: nowrap; color: #fff0a8; background: #0b1020; }
+.g-haikubot .votes { font-size: 1.3em; line-height: 1; color: #d42a3a; font-variant-numeric: tabular-nums; }
+.g-haikubot .tally { margin-left: auto; padding: 0.1em 0.4em; font-size: 0.72em; white-space: nowrap; color: #fff0a8; background: #0b1020; }
 
-/* The garden: a sand bed in a wooden frame, raked into rows. */
-.g-haikubot .poem { flex: 1 1 auto; max-height: 21em; min-height: 0; width: min(100%, 26em); display: flex; flex-direction: column; gap: 0.5em; padding: 0.6em 0.5em; background: #e8d6a8; background-image: repeating-linear-gradient(#0000 0 0.55em, #d4bf8c 0.55em 0.7em); box-shadow: 0 0 0 0.35em #8a5a2c, 0 0 0 0.55em #0b1020, 0.4em 0.5em 0 0.55em #0b102055; margin: 0.55em 0; }
-/* One row of stones. The row whose turn it is gets a bright rope in its button colour; the rest wait faded. */
-.g-haikubot .line { flex: 1; min-height: 2.5em; position: relative; display: flex; align-items: center; gap: 0.25em; padding: 0.25em 0.3em; box-shadow: inset 0 0 0 0.16em #0b102033; }
+/* The scroll: cream paper hung between two red rollers with gold ends. */
+.g-haikubot .poem { position: relative; flex: 1 1 auto; max-height: 21em; min-height: 0; width: min(100% - 1.4em, 25em); display: flex; flex-direction: column; gap: 0.55em; padding: 0.75em 0.55em; background: #fff6dc; box-shadow: 0 0 0 0.2em #0b1020, 0.4em 0.5em 0 0.2em #0b102055; margin: 1.05em 0 0.9em; }
+.g-haikubot .poem::before, .g-haikubot .poem::after { content: ''; position: absolute; left: -0.55em; right: -0.55em; height: 0.75em; background: linear-gradient(90deg, var(--gold) 0 0.55em, var(--red) 0.55em calc(100% - 0.55em), var(--gold) 0); box-shadow: 0 0 0 0.2em #0b1020, inset 0 -0.22em 0 #0b102055; }
+.g-haikubot .poem::before { top: -0.85em; }
+.g-haikubot .poem::after { bottom: -0.85em; }
+/* One line of the haiku. The line whose turn it is gets a bright rope in its button colour. */
+.g-haikubot .line { flex: 1; min-height: 2.5em; position: relative; display: flex; align-items: center; gap: 0.25em; padding: 0.25em 0.3em; }
 .g-haikubot .line.now { box-shadow: 0 0 0 0.2em var(--c), 0 0 0 0.36em #0b1020; }
-/* A stone: grey and smooth, its syllable faint until the brush paints it in the row's colour. */
-.g-haikubot .syl { flex: 1 1 auto; align-self: stretch; padding: 0 0.15em; display: grid; place-items: center; white-space: nowrap; font-size: 0.78em; color: #4a5278; background: #b8bed6; box-shadow: 0 0 0 0.16em #0b1020, inset 0.25em 0.25em 0 0 #d6dbee, inset -0.2em -0.3em 0 0 #8890b0; opacity: 0.6; }
-.g-haikubot .line.now .syl { opacity: 1; }
-.g-haikubot .line .syl.on { opacity: 1; color: #0b1020; background: var(--c); box-shadow: 0 0 0 0.16em #0b1020, inset 0.25em 0.25em 0 0 #ffffff55, inset -0.2em -0.3em 0 0 var(--cd); animation: g-haikubot-clack 0.1s ease-out; }
+/* A syllable box on the paper: its syllable pale until the brush paints it in the line's colour. */
+.g-haikubot .syl { flex: 1 1 auto; align-self: stretch; padding: 0 0.15em; display: grid; place-items: center; white-space: nowrap; font-size: 0.78em; color: #8f7444; background: #f3e2b4; box-shadow: 0 0 0 0.16em #0b1020; }
+.g-haikubot .line.now .syl { color: #6b5228; background: #fbeec6; }
+.g-haikubot .line .syl.on { color: #0b1020; background: var(--c); box-shadow: 0 0 0 0.16em #0b1020, inset -0.2em -0.3em 0 0 var(--cd); animation: g-haikubot-clack 0.1s steps(2); }
 .g-haikubot .line.full { box-shadow: 0 0 0 0.2em var(--gold), 0 0 0 0.36em #0b1020; }
-.g-haikubot .line.full::after { content: '✓'; position: absolute; right: -0.5em; top: -0.7em; width: 1.4em; height: 1.4em; display: grid; place-items: center; color: #0b1020; background: var(--gold); box-shadow: 0 0 0 0.14em #0b1020; }
-/* One tap too many: the row jolts and its stones tumble. */
-.g-haikubot .line.spill { animation: g-haikubot-jolt 0.22s; }
-.g-haikubot .line.spill .syl:not(.on) { animation: g-haikubot-spill 0.25s ease-in; }
-/* A tap on a row that is not up yet: the row that is waves for attention. */
-.g-haikubot .line.nudge { animation: g-haikubot-nudge 0.2s ease-out; }
+/* A finished line gets the check. */
+.g-haikubot .tick { position: absolute; right: -0.55em; top: -0.75em; visibility: hidden; }
+.g-haikubot .line.full .tick { visibility: visible; }
+/* One tap too many: the line jolts and its syllables tumble. */
+.g-haikubot .line.spill { animation: g-haikubot-jolt 0.22s steps(4); }
+.g-haikubot .line.spill .syl:not(.on) { animation: g-haikubot-spill 0.25s steps(3); }
+/* A tap on a line that is not up yet: the line that is waves for attention. */
+.g-haikubot .line.nudge { animation: g-haikubot-nudge 0.2s steps(3); }
 
 @keyframes g-haikubot-clack { from { transform: translateY(-0.4em) scale(1.15); } }
 @keyframes g-haikubot-jolt { 20% { transform: translateX(-0.5em); } 50% { transform: translateX(0.45em); } 80% { transform: translateX(-0.2em); } }
-@keyframes g-haikubot-spill { from { opacity: 1; transform: translateY(-0.3em) rotate(-8deg); } }
+@keyframes g-haikubot-spill { from { opacity: 1; transform: translateY(-0.4em); } }
 @keyframes g-haikubot-nudge { 35% { transform: scale(1.05); } }
