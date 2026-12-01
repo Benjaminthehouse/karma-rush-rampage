@@ -1,8 +1,38 @@
 import './upvote.css';
-import { COLOR, dealer, h, padDots, person, postCard, pulse, randBtn, ratio, sprite, type GameFactory } from './common';
+import { COLOR, actor, dealer, defineSprite, h, padDots, postCard, pulse, randBtn, ratio, setSprite, sprite, type GameFactory } from './common';
 
+// The post's vote arrow, drawn fine enough to sit beside OP's face: the shared arrow is the same
+// size with half as many pixels, each well over twice the size of the cat's.
+const ARROW_PX = 0.15;
+defineSprite('upvote-arrow', `
+..........kk..........
+.........kkkk.........
+........kkLLkk........
+.......kkLLAAkk.......
+......kkLLAAAAkk......
+.....kkLLAAAAAAkk.....
+....kkLLAAAAAAAAkk....
+...kkLLAAAAAAAAAAkk...
+..kkLLAAAAAAAAAAAAkk..
+.kkLLAAAAAAAAAAAAAAkk.
+kkLLAAAAAAAAAAAAAAAakk
+kkAAAAAAAAAAAAAAAAaakk
+kkkkkkkkAAAAAakkkkkkkk
+kkkkkkkkAAAAAakkkkkkkk
+......kkAAAAAakk......
+......kkAAAAAakk......
+......kkAAAAAakk......
+......kkAAAAAakk......
+......kkAAAAaakk......
+......kkAAAAaakk......
+......kkaaaaaakk......
+......kkaaaaaakk......
+......kkkkkkkkkk......
+......kkkkkkkkkk......`);
+
+// Every title wraps into four lines or fewer in the narrowest column (ten letters wide).
 const TITLES = [
-  'My cat filed my taxes (correctly)',
+  'My cat filed my taxes. Correctly.',
   'TIL bananas are berries',
   'I built a keyboard out of soup cans',
   'Unpopular opinion: soup is a drink',
@@ -13,25 +43,23 @@ const TITLES = [
   'I mapped every bench in my town',
   'Stairs are just angry floors',
 ];
-const SUBS = ['r/aww', 'r/todayilearned', 'r/DIY', 'r/unpopularopinion', 'r/Breadit', 'r/rocks', 'r/LifeProTips', 'r/Showerthoughts'];
-const USERS = ['cat_dad_42', 'fact_goblin', 'soup_enjoyer', 'bread_wizard', 'rock_liker', 'bench_mapper', 'big_if_true', 'lurker_no_more'];
 const GRACE = 300; // ms after a post lands in which presses on its old colour are forgiven
+const HAPPY = 700; // ms OP beams after a post reaches the front page
+const SHOCK = 450; // ms OP gapes after a wrong colour
 
-export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx }) => {
+export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx, me, sub }) => {
   // Presses to lift one post from the bottom of the feed to the front page.
   const full = 8 + level;
   // More posts than anyone can lift; 1000 points means hitting the par press count.
   // The par climbs gently: a person loses a beat at every colour change.
   const par = Math.round((duration / 1000) * (6.4 + level * 0.2));
   const title = dealer(rng, TITLES);
-  const sub = dealer(rng, SUBS);
-  const user = dealer(rng, USERS);
   let prev = -1;
   const posts = Array.from({ length: 14 }, () => {
     let btn = randBtn(rng);
     while (btn === prev) btn = randBtn(rng);
     prev = btn;
-    return { btn, title: title(), sub: sub(), user: user(), base: 1 + Math.floor(rng() * 9) };
+    return { btn, title: title(), base: 1 + Math.floor(rng() * 9) };
   });
   let idx = 0;
   let votes = 0;
@@ -39,29 +67,35 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
   let fronts = 0;
   let lastBtn = -1;
   let graceEnd = 0;
+  let moodEnd = 0;
 
   // The scene: a sky two screens tall, from the city at dawn up to deep space, that scrolls
-  // under the post as it climbs; a FRONT PAGE banner waits at the top.
+  // under the post as it climbs; a FRONT PAGE banner waits at the top and counts the arrivals.
   const wrap = h('div', 'g-upvote scene-sky');
   const goal = h('div', 'goal');
-  goal.append(sprite('crown', { px: 0.16 }), h('span', '', 'FRONT PAGE'), sprite('crown', { px: 0.16 }));
+  const crowns = [sprite('crown', { px: 0.16 }), sprite('crown', { px: 0.16 })];
+  const tally = h('b', 'tally');
+  goal.append(crowns[0], h('span', '', 'FRONT PAGE'), crowns[1], tally);
   const shaft = h('div', 'shaft');
   const sky = h('div', 'sky');
   shaft.append(sky);
   const lift = h('div', 'lift');
-  const op = person({ tone: 'gold', kind: 'cat', px: 0.2 });
+  // The post is the player's own, in their community: OP rides on it with their name underneath.
+  const op = actor('op', { px: 0.32 });
+  const who = h('div', 'who');
+  // A long name may break after an underscore rather than mid-word.
+  who.append(op.el, h('span', 'plate', `u/${me.replace(/_/g, '_\u200b')}`));
   const tag = h('div', 'tag');
   const rank = h('span');
   const dots = h('span', 'which');
   tag.append(rank, dots);
-  const card = postCard({ sub: '', title: '', big: true, avatar: op.el });
+  const card = postCard({ sub: `r/${sub}`, title: '', big: true, avatar: who });
   const puff = h('i', 'puff');
   lift.append(tag, card.el, puff);
   const rail = h('div', 'rail');
   rail.append(lift);
   shaft.append(rail);
-  const tally = h('div', 'tally');
-  wrap.append(goal, shaft, tally);
+  wrap.append(goal, shaft);
   root.append(wrap);
 
   let shown = -1;
@@ -69,12 +103,13 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
     const p = posts[idx % posts.length];
     if (shown !== idx) {
       shown = idx;
-      card.set({ sub: p.sub, user: p.user, title: p.title, comments: p.base * 3 });
+      card.set({ title: p.title, comments: p.base * 3 });
       card.tone(COLOR[p.btn]);
+      setSprite(card.arrow, 'upvote-arrow', { tone: COLOR[p.btn], px: ARROW_PX });
       dots.replaceChildren(padDots(p.btn));
+      // The colour class also lays the card out: its vote arrow stands over the pad that works it.
       lift.className = `lift c-${COLOR[p.btn]}`;
       pulse(lift, 'pop-in');
-      op.mood('idle');
     }
     const climb = votes / full;
     card.votes(p.base + votes * 12);
@@ -83,9 +118,8 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
     // Back on the ground (a new post, or votes lost): the sky sweeps down more slowly.
     sky.classList.toggle('drop', votes === 0);
     rank.textContent = `#${Math.max(1, Math.round(99 - climb * 98))} in HOT`;
-    if (climb > 0.6) op.mood('happy');
-    const line = fronts ? `${fronts} on the front page` : 'Pump it to the top!';
-    if (tally.textContent !== line) tally.textContent = line;
+    const count = `×${fronts}`;
+    if (tally.textContent !== count) tally.textContent = count;
   }
   show();
 
@@ -98,6 +132,7 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
         const lost = Math.min(2, votes);
         votes -= lost;
         op.mood('shock');
+        moodEnd = t + SHOCK;
         show();
         pulse(card.el, 'shake');
         bad(tag, lost ? `-${lost}` : 'WRONG COLOUR');
@@ -114,17 +149,25 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
         idx++;
         lastBtn = b;
         graceEnd = t + GRACE;
-        // Bump the crowns, not the full-width banner, which would poke out of the stage.
-        pulse(goal.firstElementChild as HTMLElement, 'bump');
-        pulse(goal.lastElementChild as HTMLElement, 'bump');
-        fx.pop(tag, 'FRONT PAGE!', 'gold');
+        // Bump the crowns and the count, not the full-width banner, which would poke out of the stage.
+        crowns.forEach((c) => pulse(c, 'bump'));
+        pulse(tally, 'bump');
+        op.mood('happy');
+        moodEnd = t + HAPPY;
+        pulse(op.el, 'hop');
+        fx.pop(card.el, '#1!', 'white');
         fx.burst(goal, COLOR[p.btn], 24);
         fx.burst(goal, 'gold', 12);
         fx.sound('coin');
       }
       show();
     },
-    tick() {},
+    tick(t) {
+      if (moodEnd && t >= moodEnd) {
+        moodEnd = 0;
+        op.mood('idle');
+      }
+    },
     score: () => ratio(banked + votes, par),
     hint: () => posts[idx % posts.length].btn,
   };
