@@ -1,33 +1,43 @@
-/* A casino floor: three coins climb their charts on a rug; the Troll holds the corner. */
-.g-rugpull { justify-content: space-between !important; gap: 0 !important; padding: 0.6em 0.5em 0.5em !important; }
-.g-rugpull .note { flex: none; align-self: flex-start; background: #0b1020; color: var(--gold); font-size: 0.85em; padding: 0 0.5em; }
+/* A casino floor: three coins climb their charts on a rug, one over each SELL button. */
+.g-rugpull { justify-content: space-between !important; gap: 0 !important; padding: 0.5em 0.5em 0 !important; }
 
-.g-rugpull .floor { flex: 1 1 auto; min-height: 0; width: min(100%, 20em); display: flex; align-items: flex-end; justify-content: center; gap: 0.3em; }
-.g-rugpull .lot { flex: 0 1 14em; min-width: 0; height: 100%; display: flex; gap: 0.3em; }
-.g-rugpull .col { --p: 0; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.2em; }
-.g-rugpull .name { flex: none; font-size: 0.8em; color: #fff0a8; background: #0b1020; padding: 0 0.3em; white-space: nowrap; }
-/* The chart: a stem in the coin's colour grows as the coin rides up. */
+.g-rugpull .lot { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; gap: 0.3em; }
+.g-rugpull .col { --p: 0; flex: 1 1 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.25em; }
+.g-rugpull .name { flex: none; font-size: 0.85em; color: #fff0a8; background: #0b1020; padding: 0 0.3em; white-space: nowrap; }
+/* The chart. The gold band at its top is the sell zone: the coin sits wholly inside it from
+   85% of its climb, and the dark line across its top is where the rug goes. */
 .g-rugpull .track { position: relative; flex: 1 1 auto; min-height: 6em; width: 100%; container-type: size; }
-.g-rugpull .stem { position: absolute; left: 50%; bottom: 0; width: 0.5em; height: 100%; margin-left: -0.25em; background: var(--c); box-shadow: 0 0 0 0.12em #0b1020; transform-origin: 50% 100%; transform: scaleY(var(--p)); }
+.g-rugpull .zone { position: absolute; left: 0; right: 0; top: 0; height: calc(15% + 2.21em); box-sizing: border-box; border-top: 0.3em solid #0b1020; box-shadow: 0 0.12em 0 0 #0b1020;
+  background: #ffcf3f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%23e09a1c' d='M0 0h1v1H0zM1 0h1v1H1zM2 0h1v1H2zM0 1h1v1H0zM1 1h1v1H1zM7 1h1v1H7zM0 2h1v1H0zM6 2h1v1H6zM7 2h1v1H7zM5 3h1v1H5zM6 3h1v1H6zM7 3h1v1H7zM4 4h1v1H4zM5 4h1v1H5zM6 4h1v1H6zM3 5h1v1H3zM4 5h1v1H4zM5 5h1v1H5zM2 6h1v1H2zM3 6h1v1H3zM4 6h1v1H4zM1 7h1v1H1zM2 7h1v1H2zM3 7h1v1H3z'/%3E%3C/svg%3E") 0 0 / 1em 1em repeat; image-rendering: pixelated; }
+/* The bar under the coin, in the coin's colour, grows as it rides up. */
+.g-rugpull .stem { position: absolute; left: 50%; bottom: 0; width: 1.6em; height: 100%; margin-left: -0.8em; background: var(--c); box-shadow: 0 0 0 0.12em #0b1020; transform-origin: 50% 100%; transform: scaleY(var(--p)); }
 .g-rugpull .token { position: absolute; left: 50%; bottom: 0; width: 2.6em; height: 2.6em; margin-left: -1.3em; transform: translateY(calc(var(--p) * (2.6em - 100cqh))); will-change: transform; }
 .g-rugpull .token .px { display: block; }
-.g-rugpull .shaky .token .px { animation: g-rugpull-shake 0.09s linear infinite; }
+.g-rugpull .shaky .token .px { animation: g-rugpull-shake 0.12s steps(1) infinite; }
 .g-rugpull .shaky .stem { background: var(--gold); }
 .g-rugpull .sold .token, .g-rugpull .paper .token { opacity: 0.5; }
-.g-rugpull .rugged .token { animation: g-rugpull-fall 0.4s ease-in forwards; }
+.g-rugpull .rugged .token .px { animation: g-rugpull-tumble 0.48s steps(4) forwards; }
 .g-rugpull .rugged .stem { background: var(--red); }
-.g-rugpull .value { flex: none; font-weight: inherit; font-size: 0.85em; color: #0b1020; background: #fff0a8; padding: 0 0.3em; white-space: nowrap; box-shadow: 0 0 0 0.12em #0b1020; }
+/* The price tag rides beside the coin. */
+.g-rugpull .value { position: absolute; left: calc(50% + 1.4em); bottom: 0.75em; font-weight: inherit; font-size: 0.9em; line-height: 1.2; color: #0b1020; background: #fff0a8; padding: 0 0.25em; white-space: nowrap; box-shadow: 0 0 0 0.12em #0b1020; transform: translateY(calc(var(--p) * (2.889em - 100cqh))); will-change: transform; }
+/* The right-hand column wears its tag on the left, so it never runs off the stage. */
+.g-rugpull .c-blue .value { left: auto; right: calc(50% + 1.4em); }
 .g-rugpull .rugged .value, .g-rugpull .paper .value { background: var(--red); }
 .g-rugpull .sold .value { background: var(--green); }
-@keyframes g-rugpull-shake { 25% { transform: translateX(-0.12em) rotate(-6deg); } 75% { transform: translateX(0.12em) rotate(6deg); } }
-@keyframes g-rugpull-fall { to { transform: translateY(0) rotate(160deg) scale(0.6); opacity: 0; } }
+@keyframes g-rugpull-shake { 0% { transform: translateX(-0.13em); } 50% { transform: translateX(0.13em); } }
+/* Off the side of the rug it goes, a quarter turn at a time. */
+@keyframes g-rugpull-tumble { to { transform: translate(3em, 1.5em) rotate(360deg); opacity: 0; } }
 
-.g-rugpull .troll { flex: none; margin-bottom: -0.6em; transform-origin: 50% 100%; }
-
-/* The rug: striped, fringed, with the Troll's hand gripping its right corner. */
-.g-rugpull .rug { position: relative; flex: none; width: min(100%, 20em); height: 1.5em; background: repeating-linear-gradient(90deg, #b14bff 0 1em, #ffcf3f 1em 1.4em, #2fd6c4 1.4em 2.4em, #ffcf3f 2.4em 2.8em); box-shadow: 0 0 0 0.18em #0b1020, inset 0 0.25em 0 0 #ffffff44; }
-.g-rugpull .rug.yank { animation: g-rugpull-yank 0.3s ease-out; }
-@keyframes g-rugpull-yank { 30% { transform: translateX(0.8em); } }
-.g-rugpull .hand { position: absolute; right: 0.3em; top: -0.9em; transform-origin: 50% 100%; }
+/* The rug: striped, with the Troll's hand gripping its right corner. */
+.g-rugpull .rug { position: relative; z-index: 1; flex: none; width: 100%; height: 1.5em; margin-top: 0.3em; background: repeating-linear-gradient(90deg, #b14bff 0 1em, #ffcf3f 1em 1.4em, #2fd6c4 1.4em 2.4em, #ffcf3f 2.4em 2.8em); box-shadow: 0 0 0 0.18em #0b1020, inset 0 0.25em 0 0 #ffffff44; }
+.g-rugpull .rug.yank { animation: g-rugpull-yank 0.42s step-end; }
+/* Yanked 3em towards the Troll, then dragged back into place. */
+@keyframes g-rugpull-yank { 0% { transform: translateX(1.5em); } 14% { transform: translateX(3em); } 55% { transform: translateX(1.5em); } 80% { transform: translateX(0.6em); } }
+.g-rugpull .hand { position: absolute; right: 6em; top: -0.9em; transform-origin: 50% 100%; }
 .g-rugpull .hand.grip { animation: g-rugpull-grip 0.16s steps(2) infinite; }
 @keyframes g-rugpull-grip { 50% { transform: translateX(0.15em); } }
+
+/* Under the rug: the tally on the left, the Troll on the right, his head over its corner. */
+.g-rugpull .under { position: relative; z-index: 2; flex: none; width: 100%; height: 4.6em; display: flex; align-items: flex-start; justify-content: space-between; }
+.g-rugpull .note { flex: none; margin-top: 0.9em; background: #0b1020; color: var(--gold); font-size: 1.1em; padding: 0.1em 0.5em; box-shadow: 0.15em 0.15em 0 0 #000; }
+.g-rugpull .troll { flex: none; margin-top: -1.6em; margin-right: 0.2em; transform-origin: 50% 100%; }
