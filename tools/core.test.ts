@@ -1,22 +1,63 @@
 // Rules check for src/server/core.ts on an in-memory store: `npm test`.
 import assert from 'node:assert/strict';
-import { getInit, markDealt, partyBeat, partyReady, partyScore, partyStart, postClock, postDay, postTitle, runDay, setAvatar, submitRun, type Store } from '../src/server/core';
-import { GAME_IDS, GAME_META, GO_MS, READY_WAIT, ROUNDS, TIMING, dayDraw, dayKey, goTimes, lineupFor, matchLength, mulberry32, partyClock, roundsFromIds, timeline } from '../src/shared/daily';
+import {
+  closingComment,
+  dealtDay,
+  getInit,
+  markDealt,
+  openDay,
+  openingComment,
+  partyBeat,
+  partyReady,
+  partyScore,
+  partyStart,
+  postClock,
+  postDay,
+  postTitle,
+  quickestRun,
+  runDay,
+  setAvatar,
+  startRun,
+  submitRun,
+  tooQuick,
+  START_SLACK_MS,
+  type PostDesk,
+  type Store,
+} from '../src/server/core';
+import { GAME_IDS, GAME_META, GO_MS, READY_WAIT, ROUNDS, TIMING, dayDraw, dayKey, goTimes, lineupFor, matchLength, mulberry32, partyClock, prevDayKey, roundsFromIds, timeline } from '../src/shared/daily';
 import { FAMILY, FEATURED, NEVER_TOGETHER, PACKS, RUSH_POOL, THEMES, clash, familyOf, rushNumber, teamOf, themeFor, type FeaturedEntry } from '../src/shared/schedule';
 
-function memory(): Store {
+/** The store on a map. `clock` decides when a key set with an expiration has gone. */
+function memory(clock: () => number = Date.now): Store {
+  const ss = new Map<string, { v: string; until: number }>();
   const hs = new Map<string, Map<string, string>>();
   const zs = new Map<string, Map<string, number>>();
   const hash = (k: string) => hs.get(k) ?? hs.set(k, new Map()).get(k)!;
   const zset = (k: string) => zs.get(k) ?? zs.set(k, new Map()).get(k)!;
   const sorted = (k: string) =>
     [...zset(k)].map(([member, score]) => ({ member, score })).sort((a, b) => a.score - b.score);
+  const live = (k: string) => {
+    const e = ss.get(k);
+    return e && e.until > clock() ? e.v : undefined;
+  };
   return {
+    get: async (k) => live(k),
+    set: async (k, v, o) => {
+      if (o?.nx && live(k) !== undefined) return null;
+      ss.set(k, { v, until: o?.expiration ? o.expiration.getTime() : Infinity });
+      return 'OK';
+    },
+    del: async (...ks) => void ks.forEach((k) => ss.delete(k)),
     hGet: async (k, f) => hash(k).get(f),
     hSet: async (k, fv) => void Object.entries(fv).forEach(([f, v]) => hash(k).set(f, v)),
     hGetAll: async (k) => Object.fromEntries(hash(k)),
     hDel: async (k, fs) => void fs.forEach((f) => hash(k).delete(f)),
-    hSetNX: async (k, f, v) => void (hash(k).has(f) || hash(k).set(f, v)),
+    hSetNX: async (k, f, v) => (hash(k).has(f) ? 0 : (hash(k).set(f, v), 1)),
+    hIncrBy: async (k, f, by) => {
+      const n = (Number(hash(k).get(f)) || 0) + by;
+      hash(k).set(f, String(n));
+      return n;
+    },
     zAdd: async (k, ...ms) => void ms.forEach((m) => zset(k).set(m.member, m.score)),
     zScore: async (k, m) => zset(k).get(m),
     zRank: async (k, m) => {
@@ -639,6 +680,270 @@ assert.equal(familyOf('deepfry'), 'deepfry', 'a game that is not listed is its o
   await markDealt(s, post, 'jo', today2, at(today2, '23:59:00'));
   assert.equal(await runDay(s, post, 'jo', today3, at(today3, '00:02:00')), today2);
   console.log('always-on post: today on every open; a run that straddles midnight keeps its day');
+}
+
+// =============================================================== a run's start
+
+/** Five rounds adding up to `total` (each at most 1000). */
+const roundsOf = (total: number) => Array.from({ length: ROUNDS }, (_, i) => Math.max(0, Math.min(1000, total - i * 1000)));
+
+// ---- the day a starting run is for, on the always-on post: the five last dealt
+{
+  const s = memory();
+  const post = 't3_always';
+  const mon = '2026-12-14', tue = '2026-12-15';
+  await markDealt(s, post, 'ann', mon, Date.parse(`${mon}T23:59:00Z`));
+  assert.equal(await dealtDay(s, post, 'ann', tue), mon, 'dealt Monday before midnight, starting after it: Monday');
+  await markDealt(s, post, 'bob', mon, Date.parse(`${mon}T23:59:00Z`));
+  await markDealt(s, post, 'bob', tue, Date.parse(`${tue}T00:00:03Z`));
+  assert.equal(await dealtDay(s, post, 'bob', tue), tue, 'seconds after midnight, but dealt Tuesday already: Tuesday');
+  assert.equal(await dealtDay(s, post, 'nobody', tue), tue);
+  assert.equal(await dealtDay(s, post, null, tue), tue);
+  assert.equal(await dealtDay(s, post, 'ann', tue, tue), tue, 'the app says which');
+  assert.equal(await dealtDay(s, post, 'ann', tue, '2026-12-01'), mon, 'a day it may not say is not taken');
+}
+
+// ---- a start is stamped once and counted every time; a run is refused only when it is impossibly quick
+{
+  let now = Date.parse('2026-12-16T12:00:00Z');
+  const s = memory(() => now);
+  const day = '2026-12-16';
+  const t0 = now;
+  const lineup = (await getInit(s, { username: 'ann', day, today: day, now })).lineup;
+  assert.equal((await getInit(s, { username: 'ann', day, today: day, now })).attempt, 1, 'before any start, the next run is the first try');
+  assert.deepEqual(await startRun(s, { username: 'ann', day, now }), { attempt: 1 });
+  assert.equal(await s.hGet(`started:${day}`, 'ann'), String(t0));
+  // The app was closed mid-run and opened again: the next run is the second try (the app deals
+  // it afresh), and the stamp stays the first start's.
+  now += 20_000;
+  assert.equal((await getInit(s, { username: 'ann', day, today: day, now })).attempt, 2);
+  assert.deepEqual(await startRun(s, { username: 'ann', day, now }), { attempt: 2 });
+  assert.equal(await s.hGet(`started:${day}`, 'ann'), String(t0), 'a later start does not move the stamp');
+  // Logged out: nothing kept, always the first try.
+  assert.deepEqual(await startRun(s, { username: null, day, now }), { attempt: 1 });
+  assert.ok(!('attempt' in (await getInit(s, { username: null, day, today: day, now }))));
+
+  // How quick is too quick: the five rounds' play time, less the slack.
+  const play = lineup.reduce((ms, id) => ms + GAME_META[id].duration, 0);
+  const quickest = quickestRun(lineup);
+  assert.equal(quickest, play - START_SLACK_MS);
+  const shortest = Math.min(...GAME_IDS.map((id) => GAME_META[id].duration));
+  assert.ok(ROUNDS * shortest - START_SLACK_MS >= 10_000, 'even the shortest day refuses a run handed in a few seconds after its start');
+  // The quickest honest run: the 1.5 s countdown, every round's play time, at least 1 s on each
+  // title card (a tap finishes the shout, half a second to read, GO) and 0.92 s on each result.
+  const honest = TIMING.soloCountdown + play + ROUNDS * (1000 + 920);
+  assert.ok(honest - quickest >= 25_000, `an honest run must have room for a start that reached the server late (${honest - quickest} ms)`);
+  assert.equal(await tooQuick(s, { username: 'ann', day, now: t0 + 2_000 }), true, 'a run two seconds after its start');
+  assert.equal(await tooQuick(s, { username: 'ann', day, now: t0 + quickest - 1 }), true);
+  assert.equal(await tooQuick(s, { username: 'ann', day, now: t0 + quickest }), false);
+  assert.equal(await tooQuick(s, { username: 'ann', day, now: t0 + honest }), false);
+  // Never refused: no stamp (the start call failed, an older app), a player who is not logged
+  // in, an unreadable stamp, a day whose line-up is not stored, a run the day already has.
+  assert.equal(await tooQuick(s, { username: 'bob', day, now: t0 }), false);
+  assert.equal(await tooQuick(s, { username: null, day, now: t0 }), false);
+  await s.hSet(`started:${day}`, { cat: 'soon' });
+  assert.equal(await tooQuick(s, { username: 'cat', day, now: t0 }), false);
+  await s.hSet('started:2027-01-05', { ann: String(t0) });
+  assert.equal(await tooQuick(s, { username: 'ann', day: '2027-01-05', now: t0 + 1 }), false);
+  await submitRun(s, { username: 'ann', day, today: day, rounds: roundsOf(2500) });
+  assert.equal(await tooQuick(s, { username: 'ann', day, now: t0 + 1 }), false, 'the same run sent again is answered, not refused');
+  // A game no longer in the catalogue counts as the shortest round.
+  assert.equal(quickestRun(['gone', ...lineup.slice(1)]), quickest - GAME_META[lineup[0]].duration + shortest);
+  console.log(`run start: stamped once, counted each time; refused only sooner than ${(quickest / 1000).toFixed(1)} s after the start on ${day} (an honest run takes ${(honest / 1000).toFixed(1)} s or more)`);
+}
+
+// =============================================================== the day's post and the rollover
+
+/** Runs `fn` with `console.error` caught, and returns the first part of each line it logged. */
+async function quietly<T>(fn: () => Promise<T>): Promise<{ out: T; logged: string[] }> {
+  const logged: string[] = [];
+  const was = console.error;
+  console.error = (first: unknown) => void logged.push(String(first));
+  try {
+    return { out: await fn(), logged };
+  } finally {
+    console.error = was;
+  }
+}
+
+/** A stand-in for Reddit's side of the rollover: it notes what it is asked to do, and fails where told. */
+function fakeDesk(fail: { create?: boolean; pin?: boolean; sticky?: boolean } = {}, whileMaking?: () => Promise<void>) {
+  const calls: string[][] = [];
+  let made = 0;
+  const desk: PostDesk = {
+    async create(day, title) {
+      calls.push(['create', day, title]);
+      await new Promise((r) => setTimeout(r, 5)); // a request racing this one gets its chance
+      await whileMaking?.();
+      if (fail.create) throw new Error('could not post');
+      return `t3_day${++made}`;
+    },
+    async pin(post, text) {
+      calls.push(['pin', post, text]);
+      if (fail.pin) throw new Error('could not comment');
+    },
+    async sticky(fresh, old) {
+      calls.push(['sticky', fresh, ...old]);
+      if (fail.sticky) throw new Error('could not pin');
+      return true;
+    },
+    link: (post) => `/r/mocksub/comments/${post.slice(3)}/`,
+  };
+  return { desk, calls, of: (what: string) => calls.filter((c) => c[0] === what) };
+}
+
+{
+  const day = '2026-12-15', yesterday = '2026-12-14';
+  const t = Date.parse(`${day}T00:00:02Z`);
+  const all = { comments: true, sticky: true };
+  const close = (board: string, post = 'day1') => `**FINAL** · ${board}\n\nToday's Rush is live: [Rush #15 · Troll Tuesday](/r/mocksub/comments/${post}/)`;
+  /** Monday with its own post and four runs. */
+  const monday = async (s: Store) => {
+    await s.set(`post:${yesterday}`, 't3_mon');
+    for (const [name, total] of [['ann', 4720], ['bob', 3980], ['cat', 3100], ['dan', 900]] as const) {
+      await submitRun(s, { username: name, day: yesterday, today: yesterday, rounds: roundsOf(total) });
+    }
+  };
+
+  // ---- two calls at once make one post; while it is made, `post:{day}` stays empty (the lock is its own key)
+  {
+    const s = memory(() => t);
+    await monday(s);
+    const f = fakeDesk({}, async () => {
+      assert.equal(await s.get(`post:${day}`), undefined, 'post:{day} held something that is not a post');
+      assert.ok(await s.get(`postlock:${day}`), 'the post was made without its lock');
+    });
+    const both = await Promise.all([openDay(s, f.desk, day, t, all), openDay(s, f.desk, day, t, all)]);
+    assert.equal(f.of('create').length, 1, 'two calls at once made two posts');
+    assert.deepEqual(both.filter((o) => o.created), [{ id: 't3_day1', created: true }]);
+    assert.deepEqual(both.find((o) => !o.created), { id: null, created: false }, 'the other call hears the post is on its way');
+    assert.equal(await s.get(`post:${day}`), 't3_day1');
+    const before = f.calls.length;
+    assert.deepEqual(await openDay(s, f.desk, day, t + 3_600_000, all), { id: 't3_day1', created: false }, 'the next hourly run finds it');
+    assert.equal(f.calls.length, before, 'and does nothing else');
+
+    // What the rollover did, in order: the post (titled with its five), the sticky, yesterday's close, today's open.
+    const titles = (await getInit(s, { username: null, day, today: day, now: t })).lineup.map((id) => GAME_META[id].title);
+    assert.deepEqual(f.calls.map((c) => c[0]), ['create', 'sticky', 'pin', 'pin']);
+    assert.deepEqual(f.of('create')[0], ['create', day, postTitle(day, titles)]);
+    assert.deepEqual(f.of('sticky'), [['sticky', 't3_day1', 't3_mon']]);
+    assert.deepEqual(f.of('pin'), [
+      ['pin', 't3_mon', close('1. u/ann 4,720 · 2. u/bob 3,980 · 3. u/cat 3,100 · 4 played')],
+      ['pin', 't3_day1', "Yesterday's champion: u/ann (4,720). Which of today's five wrecked you?"],
+    ]);
+    console.log('rollover comments, as the app posts them:');
+    for (const [, post, text] of f.of('pin')) console.log(`  on ${post}: ${JSON.stringify(text)}`);
+
+    // Today's post names the champion the comments named, even when a run that straddled
+    // midnight lands on yesterday's board afterwards.
+    await setAvatar(s, 'ann', 'https://example.test/ann.png');
+    assert.deepEqual((await getInit(s, { username: 'eve', day, today: day, now: t })).champion, { name: 'ann', score: 4720, avatar: 'https://example.test/ann.png' });
+    await submitRun(s, { username: 'zed', day: yesterday, today: day, rounds: roundsOf(5000) });
+    assert.equal((await getInit(s, { username: 'eve', day, today: day, now: t })).champion?.name, 'ann');
+  }
+
+  // ---- a comment or a sticky that throws still leaves a post, and every other step is still tried
+  {
+    const s = memory(() => t);
+    await monday(s);
+    const f = fakeDesk({ pin: true, sticky: true });
+    const { out, logged } = await quietly(() => openDay(s, f.desk, day, t, all));
+    assert.deepEqual(out, { id: 't3_day1', created: true });
+    assert.deepEqual(logged, [`could not pin the post for ${day}`, `could not close ${yesterday} with its final comment`, `could not open ${day} with its first comment`]);
+    assert.equal(await s.get(`post:${day}`), 't3_day1');
+    assert.deepEqual(f.calls.map((c) => c[0]), ['create', 'sticky', 'pin', 'pin'], 'a failed step stopped the ones after it');
+    assert.deepEqual(JSON.parse((await s.get(`champ:${yesterday}`))!), { name: 'ann', score: 4720 });
+  }
+
+  // ---- making the post fails: nothing is stored, the lock is let go, and the next call makes it
+  {
+    const s = memory(() => t);
+    const bad = fakeDesk({ create: true });
+    await assert.rejects(openDay(s, bad.desk, day, t, all));
+    assert.equal(await s.get(`post:${day}`), undefined);
+    assert.equal(await s.get(`postlock:${day}`), undefined, 'a failed post kept its lock');
+    assert.deepEqual(bad.calls.map((c) => c[0]), ['create'], 'no comment or sticky without a post');
+    assert.deepEqual(await openDay(s, fakeDesk().desk, day, t, all), { id: 't3_day1', created: true });
+  }
+
+  // ---- a lock someone else holds: no post from here; once it has run out, the post is made
+  {
+    let now = t;
+    const s = memory(() => now);
+    await s.set(`postlock:${day}`, 'someone-else', { nx: true, expiration: new Date(now + 60_000) });
+    const f = fakeDesk();
+    assert.deepEqual(await openDay(s, f.desk, day, now, all), { id: null, created: false });
+    assert.equal(f.calls.length, 0);
+    now += 61_000;
+    assert.deepEqual(await openDay(s, f.desk, day, now, all), { id: 't3_day1', created: true });
+  }
+
+  // ---- a missing yesterday is fine: no closing comment, nothing to unpin, no champion
+  {
+    const s = memory(() => t);
+    const f = fakeDesk();
+    assert.deepEqual(await openDay(s, f.desk, day, t, all), { id: 't3_day1', created: true });
+    assert.deepEqual(f.of('sticky'), [['sticky', 't3_day1']]);
+    assert.deepEqual(f.of('pin'), [['pin', 't3_day1', "The board is wide open. Which of today's five wrecked you?"]]);
+    assert.equal(await s.get(`champ:${yesterday}`), undefined);
+    assert.ok(!('champion' in (await getInit(s, { username: null, day, today: day, now: t }))));
+    // A yesterday with its post but no runs still closes, with the way to today's.
+    const s2 = memory(() => t);
+    await s2.set(`post:${yesterday}`, 't3_mon');
+    const f2 = fakeDesk();
+    await openDay(s2, f2.desk, day, t, all);
+    assert.deepEqual(f2.of('pin')[0], ['pin', 't3_mon', close('The board stayed empty this time.')]);
+  }
+
+  // ---- something that is not a post id under post:{day} is not a post: it is replaced, never commented on
+  {
+    const s = memory(() => t);
+    await s.set(`post:${day}`, 'pending');
+    await s.set(`post:${yesterday}`, 'pending');
+    const f = fakeDesk();
+    assert.deepEqual(await openDay(s, f.desk, day, t, all), { id: 't3_day1', created: true });
+    assert.equal(await s.get(`post:${day}`), 't3_day1');
+    assert.deepEqual(f.of('pin').map((c) => c[1]), ['t3_day1']);
+  }
+
+  // ---- the sticky moves from the app's older day posts (a missed day included), never from the always-on post
+  {
+    const s = memory(() => t);
+    await s.set('post:evergreen', 't3_ever');
+    await s.set(`post:${prevDayKey(yesterday)}`, 't3_sun');
+    await s.set(`post:${prevDayKey(prevDayKey(yesterday))}`, 't3_sat');
+    const f = fakeDesk();
+    await openDay(s, f.desk, day, t, all);
+    assert.deepEqual(f.of('sticky'), [['sticky', 't3_day1', 't3_sun', 't3_sat']]);
+  }
+
+  // ---- the switches: with comments and sticky off, the post is made and nothing else
+  {
+    const s = memory(() => t);
+    await monday(s);
+    const f = fakeDesk();
+    assert.deepEqual(await openDay(s, f.desk, day, t, { comments: false, sticky: false }), { id: 't3_day1', created: true });
+    assert.deepEqual(f.calls.map((c) => c[0]), ['create']);
+    assert.ok(await s.get(`champ:${yesterday}`), 'the champion is kept all the same');
+  }
+
+  // ---- the champion before the day has closed: as the board stands; none when nobody played
+  {
+    const s = memory();
+    assert.ok(!('champion' in (await getInit(s, { username: null, day, today: day, now: t }))), 'nobody played yesterday');
+    await submitRun(s, { username: 'ann', day: yesterday, today: yesterday, rounds: roundsOf(2000) });
+    assert.deepEqual((await getInit(s, { username: null, day, today: day, now: t })).champion, { name: 'ann', score: 2000 });
+    await s.set(`champ:${yesterday}`, '{broken');
+    assert.deepEqual((await getInit(s, { username: null, day, today: day, now: t })).champion, { name: 'ann', score: 2000 }, 'an unreadable champion falls back to the board');
+    // Yesterday is the real yesterday on every post, as tomorrow is the real tomorrow.
+    assert.deepEqual((await getInit(s, { username: null, day: '2026-12-09', today: day, now: t })).champion, { name: 'ann', score: 2000 });
+  }
+
+  // ---- the texts: short, readable in a feed, numbers with commas, no site name
+  assert.equal(closingComment([{ name: 'solo', score: 12345 }], 1, day, '/r/x/comments/abc/'), `**FINAL** · 1. u/solo 12,345 · 1 played\n\nToday's Rush is live: [Rush #15 · Troll Tuesday](/r/x/comments/abc/)`);
+  assert.equal(openingComment({ name: 'solo', score: 980 }), "Yesterday's champion: u/solo (980). Which of today's five wrecked you?");
+  for (const text of [closingComment([], 0, day, '/r/x/comments/abc/'), openingComment(null)]) assert.ok(!/reddit|snoo/i.test(text), text);
+  console.log("day's post: one post from two calls at once; a failed comment or sticky never costs the post; a missing yesterday is fine");
 }
 
 console.log('core rules: all checks passed');

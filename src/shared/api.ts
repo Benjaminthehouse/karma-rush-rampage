@@ -49,9 +49,16 @@ export type InitResponse = {
   theme?: DayTheme;
   /** Tomorrow's name and host (never tomorrow's games). */
   tomorrow?: DayTheme;
-  /** Post id of the current day's Rush, when this post belongs to an older day. */
+  /**
+   * Post id of the current day's Rush, when this post belongs to an older day: today's own
+   * post, else the always-on post (which is always today's). Absent when neither is up yet.
+   */
   todayPost?: string;
-  /** Yesterday's number one. */
+  /**
+   * Yesterday's number one (the real yesterday, whichever post this is): as named in the
+   * pinned comments when the day closed, else as yesterday's board stands. Absent when
+   * nobody played yesterday.
+   */
   champion?: Champion;
   /** The player's team: 0 red, 1 green, 2 blue. Absent for a logged-out player. */
   team?: TeamId;
@@ -91,7 +98,9 @@ export type SubmitResponse = {
   teams?: TeamScore[];
 };
 
-/** Sent when the countdown of a daily run begins. */
+/** Sent when the countdown of a daily run begins. `day` is the day whose five are about to be played, as in `SubmitRequest`. */
+export type StartRequest = { day?: string };
+/** Which try at the day's run this is: 1 for the first start, more after the app was reopened mid-run. */
 export type StartResponse = { attempt: number };
 
 /**

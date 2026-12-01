@@ -1,7 +1,9 @@
 // Game rules that live on the server, written against a tiny key-value
 // interface so the exact same code runs on Devvit Redis and in the local mock.
-import type { InitResponse, LbEntry, PartyPlayer, PartyState, Rival, SubmitResponse } from '../shared/api';
+import type { Champion, InitResponse, LbEntry, PartyPlayer, PartyState, Rival, StartResponse, SubmitResponse } from '../shared/api';
 import {
+  GAME_IDS,
+  GAME_META,
   ROUNDS,
   botRounds,
   clampScore,
@@ -14,15 +16,22 @@ import {
   partyEnd,
   prevDayKey,
 } from '../shared/daily';
+import { FLAGS } from '../shared/flags';
 import { RUSH_POOL, rushNumber, themeFor } from '../shared/schedule';
 
 export interface Store {
+  get(key: string): Promise<string | undefined | null>;
+  /** `nx`: only if the key is not there yet. `expiration`: the key goes away at that moment. */
+  set(key: string, value: string, options?: { nx?: boolean; expiration?: Date }): Promise<unknown>;
+  del(...keys: string[]): Promise<unknown>;
   hGet(key: string, field: string): Promise<string | undefined | null>;
   hSet(key: string, fieldValues: Record<string, string>): Promise<unknown>;
   hGetAll(key: string): Promise<Record<string, string>>;
   hDel(key: string, fields: string[]): Promise<unknown>;
   /** Sets the field only if it is not there yet. */
   hSetNX(key: string, field: string, value: string): Promise<unknown>;
+  /** Adds to a whole-number field (a missing one counts as 0) and returns the new value. */
+  hIncrBy(key: string, field: string, value: number): Promise<number>;
   zAdd(key: string, ...members: { member: string; score: number }[]): Promise<unknown>;
   zScore(key: string, member: string): Promise<number | undefined | null>;
   zRank(key: string, member: string): Promise<number | undefined | null>;
@@ -121,7 +130,7 @@ function storedLineup(saved: string | undefined | null): string[] | null {
  * mini-games later never reshuffles a day that already has scores. A day that is
  * dealt now repeats nothing the two days before it were dealt.
  */
-async function dayLineup(store: Store, day: string): Promise<string[]> {
+export async function dayLineup(store: Store, day: string): Promise<string[]> {
   const saved = await store.hGet('lineups', day);
   const frozen = storedLineup(saved);
   if (frozen) return frozen;
@@ -210,6 +219,18 @@ export async function runDay(store: Store, post: string, name: string | null, to
   return today;
 }
 
+/**
+ * The day a run that is starting now on an unstamped post is for: the five this player was
+ * last dealt there, when that is today or yesterday, else today. Unlike `runDay` there is no
+ * "too soon after midnight": a run begins straight after its five are dealt.
+ */
+export async function dealtDay(store: Store, post: string, name: string | null, today: string, played?: unknown): Promise<string> {
+  const yesterday = prevDayKey(today);
+  if (played === today || played === yesterday) return played;
+  const last = name ? parseDealt(await store.hGet(dealtKey(post), name)) : null;
+  return last?.d === yesterday ? yesterday : today;
+}
+
 /** The title of a day's post: its number, its name and its five games (just number and name when the games are not known). */
 export const postTitle = (day: string, games: string[]) =>
   `Karma Rush #${rushNumber(day)} · ${themeFor(day).name}${games.length ? `: ${games.join(' · ')}` : ''}`;
@@ -222,6 +243,10 @@ export async function getInit(
   const raw = p.username ? await store.hGet(runsKey(p.day), p.username) : null;
   const rounds = raw ? cleanRounds(JSON.parse(raw)) : null;
   const stats = await userStats(store, p.username, p.today);
+  // Yesterday's number one, as `tomorrow` is the next day: counted from the real today.
+  const champion = await championOf(store, prevDayKey(p.today));
+  // Which try at the day's run the next one is: a run begun and abandoned is dealt afresh.
+  const starts = p.username ? Number(await store.hGet(attemptsKey(p.day), p.username)) || 0 : 0;
   return {
     username: p.username,
     ...(await withAvatar(store, p.username)),
@@ -239,7 +264,271 @@ export async function getInit(
     theme: themeFor(p.day),
     // The name of the next Rush to open, never its games: tomorrow is dealt when it is opened.
     tomorrow: themeFor(nextDayKey(p.today)),
+    ...(champion ? { champion } : {}),
+    ...(p.username ? { attempt: starts + 1 } : {}),
   };
+}
+
+// ---------------------------------------------------------------- a run's start
+// When a daily run's countdown begins, the app says so. The day's first start is stamped and
+// every start counted, so a run begun again after the app was closed is dealt afresh (the
+// app salts its seeds with the count) and a run that arrives impossibly soon can be refused.
+
+const startedKey = (day: string) => `started:${day}`;
+const attemptsKey = (day: string) => `attempts:${day}`;
+
+/** A daily run's countdown has begun. Returns which try at the day's run this is. */
+export async function startRun(store: Store, p: { username: string | null; day: string; now: number }): Promise<StartResponse> {
+  if (!p.username) return { attempt: 1 }; // nothing to keep for a player who is not logged in
+  await store.hSetNX(startedKey(p.day), p.username, String(p.now));
+  const attempt = Number(await store.hIncrBy(attemptsKey(p.day), p.username, 1));
+  return { attempt: Number.isFinite(attempt) && attempt > 0 ? attempt : 1 };
+}
+
+/** The shortest round in the catalogue: what a game no longer in it is taken to last. */
+const SHORTEST_ROUND = Math.min(...GAME_IDS.map((id) => GAME_META[id].duration));
+/**
+ * Taken off a line-up's play time before a run is called too quick: room for a start request
+ * that reached the server late and for clocks a little apart. An honest run also spends at
+ * least 1.5 s on the countdown and about 2 s on each round's title card and result (11 s in
+ * all), which comes on top of this.
+ */
+export const START_SLACK_MS = 15_000;
+
+/** How soon after its start a run on this line-up can arrive: the five rounds' play time, less the slack. */
+export const quickestRun = (lineup: string[]) =>
+  lineup.reduce((ms, id) => ms + (GAME_META[id]?.duration ?? SHORTEST_ROUND), 0) - START_SLACK_MS;
+
+/**
+ * True when a run arrives sooner after the day's first start than its five rounds can be
+ * played. That is the only run ever refused. A run with no start stamp (the start call
+ * failed, an older app, a player who is not logged in) is taken, and so is one when the day
+ * already has this player's run, or when the day's line-up cannot be read.
+ */
+export async function tooQuick(store: Store, p: { username: string | null; day: string; now: number }): Promise<boolean> {
+  if (!p.username) return false;
+  const [stamp, saved, lineup] = await Promise.all([
+    store.hGet(startedKey(p.day), p.username),
+    store.hGet(runsKey(p.day), p.username),
+    store.hGet('lineups', p.day),
+  ]);
+  const startedAt = Number(stamp);
+  const ids = storedLineup(lineup);
+  if (!stamp || !Number.isFinite(startedAt) || saved || !ids) return false;
+  return p.now - startedAt < quickestRun(ids);
+}
+
+// ---------------------------------------------------------------- the day's post
+// Every UTC day has a post of its own. The hourly task makes it, or the first request of the
+// day asks for it when the task has missed. Making it is also when one day closes and the
+// next opens: see `openDay`.
+
+const postKey = (day: string) => `post:${day}`;
+/** The lock on making a post: its own key, so `post:{day}` only ever holds a real post id. */
+export const postLockKey = (what: string) => `postlock:${what}`;
+const champKey = (day: string) => `champ:${day}`;
+export const POST_LOCK_MS = 60_000;
+
+export const isPostId = (v: unknown): v is `t3_${string}` => typeof v === 'string' && /^t3_[a-z0-9]+$/i.test(v);
+
+/** The post id stored under `key`, when what is stored there is one. */
+export async function storedPost(store: Store, key: string): Promise<`t3_${string}` | null> {
+  const id = await store.get(key);
+  return isPostId(id) ? id : null;
+}
+
+/** A day's own post, when it has one. */
+export const dayPost = (store: Store, day: string) => storedPost(store, postKey(day));
+
+/**
+ * Takes the right to do something for `ms`, so two requests cannot both do it. Whose mark is on
+ * the lock afterwards decides, so a write that loses the race may come back empty or throw.
+ * Should the lock itself fail, the work goes ahead without it.
+ */
+export async function claimLock(store: Store, key: string, now: number, ms = POST_LOCK_MS): Promise<boolean> {
+  const mine = `${now}-${Math.random().toString(36).slice(2)}`;
+  try {
+    await store.set(key, mine, { nx: true, expiration: new Date(now + ms) });
+  } catch (err) {
+    console.error(`could not write the lock ${key}`, err);
+  }
+  try {
+    const held = await store.get(key);
+    return !held || held === mine;
+  } catch (err) {
+    console.error(`could not read the lock ${key}, going ahead without it`, err);
+    return true;
+  }
+}
+
+/** Writes down a post that now exists, trying three times. It is up whatever happens here. */
+export async function rememberPost(store: Store, key: string, id: string): Promise<boolean> {
+  for (let tries = 1; tries <= 3; tries++) {
+    try {
+      await store.set(key, id);
+      return true;
+    } catch (err) {
+      console.error(`could not store ${key} = ${id} (try ${tries})`, err);
+    }
+  }
+  return false;
+}
+
+/** Yesterday's number one, as named when the day closed; before that, as the board stands. */
+async function championOf(store: Store, day: string): Promise<Champion | null> {
+  let champ: { name: string; score: number } | null = null;
+  try {
+    const v = JSON.parse((await store.get(champKey(day))) || 'null');
+    if (v && typeof v.name === 'string' && v.name && Number.isFinite(Number(v.score))) champ = { name: v.name, score: Number(v.score) };
+  } catch {
+    /* unreadable: the board says who it is */
+  }
+  if (!champ) {
+    const [row] = await store.zRange(lbKey(day), 0, 0, { by: 'rank', reverse: true });
+    if (row) champ = { name: row.member, score: row.score };
+  }
+  return champ && { ...champ, ...(await withAvatar(store, champ.name)) };
+}
+
+const num = (n: number) => n.toLocaleString('en-US');
+
+/** The app's pinned comment on a day's post once the day is over: the final top three, and the way to today's. */
+export function closingComment(podium: { name: string; score: number }[], players: number, today: string, link: string): string {
+  const board = podium.length
+    ? [...podium.slice(0, 3).map((e, i) => `${i + 1}. u/${e.name} ${num(e.score)}`), `${num(players)} played`].join(' · ')
+    : 'The board stayed empty this time.';
+  return `**FINAL** · ${board}\n\nToday's Rush is live: [Rush #${rushNumber(today)} · ${themeFor(today).name}](${link})`;
+}
+
+/** The app's pinned comment on a new day's post: yesterday's champion, and something to answer. */
+export function openingComment(champ: { name: string; score: number } | null | undefined): string {
+  const head = champ ? `Yesterday's champion: u/${champ.name} (${num(champ.score)}).` : 'The board is wide open.';
+  return `${head} Which of today's five wrecked you?`;
+}
+
+/**
+ * What making a day's post needs from Reddit. The server hands in the real calls; the checks
+ * hand in stand-ins, so what happens when a call fails is proved without Reddit.
+ */
+export interface PostDesk {
+  /** Makes the day's post and returns its id. */
+  create(day: string, title: string): Promise<string>;
+  /** Comments on a post as the app and pins the comment to the top of the thread. */
+  pin(post: string, text: string): Promise<void>;
+  /**
+   * Pins `fresh` among the community's sticky posts, after unpinning any of `old` (the app's
+   * earlier day posts) that are pinned. A post a moderator pinned is never pushed out: with
+   * both slots held by such posts, `fresh` stays unpinned. True when `fresh` was pinned.
+   */
+  sticky(fresh: string, old: string[]): Promise<boolean>;
+  /** A link to a post, for a comment. */
+  link(post: string): string;
+}
+
+export type OpenedDay = { id: string | null; created: boolean };
+export type RolloverOptions = { comments: boolean; sticky: boolean };
+
+/** How many days back the app looks for its own day posts to unpin. */
+const UNPIN_DAYS = 7;
+
+/**
+ * Makes sure `day` has its post, and when it has to make it, rolls the community over from
+ * the day before. Every step after the post is made stands alone: a comment or a sticky that
+ * fails is logged and never costs the day its post.
+ *
+ *  1. Yesterday's top three and head count are read.
+ *  2. Today's post is made, under a lock of its own, and its id stored as `post:{day}`.
+ *  3. Yesterday's number one is kept as `champ:{yesterday}`: the champion both comments name.
+ *  4. Today's post takes the app's sticky slot from the older day posts (`opts.sticky`).
+ *  5. Yesterday's post gets the final podium and a link to today's, pinned (`opts.comments`).
+ *  6. Today's post gets yesterday's champion and a question, pinned (`opts.comments`).
+ *
+ * `id` is null only while another request is making the post.
+ */
+export async function openDay(
+  store: Store,
+  desk: PostDesk,
+  day: string,
+  now: number,
+  opts: RolloverOptions = { comments: FLAGS.rolloverComments, sticky: FLAGS.rolloverSticky }
+): Promise<OpenedDay> {
+  const existing = await dayPost(store, day);
+  if (existing) return { id: existing, created: false };
+  if (!(await claimLock(store, postLockKey(day), now))) return { id: await dayPost(store, day), created: false };
+  // Whoever held the lock before may have finished just now.
+  const made = await dayPost(store, day);
+  if (made) return { id: made, created: false };
+  const yesterday = prevDayKey(day);
+
+  // 1. How yesterday ended.
+  let podium: LbEntry[] = [];
+  let players = 0;
+  try {
+    players = await store.zCard(lbKey(yesterday));
+    if (players) podium = await top(store, yesterday, 3);
+  } catch (err) {
+    console.error(`could not read how ${yesterday} ended`, err);
+  }
+
+  // 2. Today's post. A line-up that cannot be read only costs the title its games.
+  let games: string[] = [];
+  try {
+    games = (await dayLineup(store, day)).map((id) => GAME_META[id]?.title ?? id);
+  } catch (err) {
+    console.error(`could not read the line-up of ${day} for the post title`, err);
+  }
+  let id: string;
+  try {
+    id = await desk.create(day, postTitle(day, games));
+  } catch (err) {
+    // Nothing was made: the next request may try again at once.
+    await store.del(postLockKey(day)).catch(() => undefined);
+    throw err;
+  }
+  if (isPostId(id)) await rememberPost(store, postKey(day), id);
+  else console.error(`the post for ${day} came back with an id that is not a post id: ${id}`);
+
+  // 3. The champion, as the comments will name them.
+  const champ = podium[0];
+  if (champ) {
+    try {
+      await store.set(champKey(yesterday), JSON.stringify({ name: champ.name, score: champ.score }));
+    } catch (err) {
+      console.error(`could not keep ${yesterday}'s champion`, err);
+    }
+  }
+
+  // 4. The sticky moves to today.
+  if (opts.sticky) {
+    try {
+      const back: string[] = [];
+      for (let d = yesterday; back.length < UNPIN_DAYS; d = prevDayKey(d)) back.push(d);
+      const old = (await Promise.all(back.map((d) => dayPost(store, d)))).filter((p): p is `t3_${string}` => !!p);
+      await desk.sticky(id, old);
+    } catch (err) {
+      console.error(`could not pin the post for ${day}`, err);
+    }
+  }
+
+  // 5. Yesterday closes.
+  if (opts.comments) {
+    try {
+      const before = await dayPost(store, yesterday);
+      if (before) await desk.pin(before, closingComment(podium, players, day, desk.link(id)));
+    } catch (err) {
+      console.error(`could not close ${yesterday} with its final comment`, err);
+    }
+  }
+
+  // 6. Today opens.
+  if (opts.comments) {
+    try {
+      await desk.pin(id, openingComment(champ));
+    } catch (err) {
+      console.error(`could not open ${day} with its first comment`, err);
+    }
+  }
+  return { id, created: true };
 }
 
 const sharedKey = (day: string) => `shared:${day}`;
