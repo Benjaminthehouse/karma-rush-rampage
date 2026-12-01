@@ -14,15 +14,16 @@
 .g-dumpsterfire .lanes { flex: 0 1 auto; min-height: 0; align-self: center; width: 100%; max-width: 25em; display: flex; }
 .g-dumpsterfire .lane { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; }
 /* The mod stands over whichever thread was hosed last. */
-.g-dumpsterfire .perch { flex: none; align-self: stretch; height: 3em; display: flex; align-items: flex-end; justify-content: center; border-bottom: 0.45em solid #a8b1d6; box-shadow: 0 0.2em 0 0 #646e9c, 0 0.4em 0 0 #0b1020; }
-.g-dumpsterfire .pit { --size: 0; --base: 2.7em; flex: 0 1 12.5em; min-height: 0; align-self: stretch; position: relative; }
-.g-dumpsterfire .bin { position: absolute; left: 50%; bottom: 0; margin-left: -2.1em; z-index: 1; }
+.g-dumpsterfire .perch { flex: none; align-self: stretch; height: 4.6em; display: flex; align-items: flex-end; justify-content: center; border-bottom: 0.45em solid #a8b1d6; box-shadow: 0 0.2em 0 0 #646e9c, 0 0.4em 0 0 #0b1020; }
+.g-dumpsterfire .pit { --size: 0; --base: 3.85em; flex: 0 1 10em; min-height: 0; align-self: stretch; position: relative; }
+.g-dumpsterfire .bin { position: absolute; left: 50%; bottom: 0; translate: -50% 0; z-index: 1; }
 .g-dumpsterfire .lane.over .bin { animation: g-dumpsterfire-rattle 0.1s steps(2) infinite; }
 @keyframes g-dumpsterfire-rattle { 50% { transform: translateX(0.1em); } }
-/* The flame stands in the dumpster and is as tall as the thread is hot. */
-.g-dumpsterfire .flame { position: absolute; left: 50%; bottom: calc(var(--base) - 0.6em); height: calc(100% - var(--base) + 0.6em); aspect-ratio: 13 / 16; max-width: 100%; translate: -50% 0; transform: scale(0); transform-origin: 50% 100%; will-change: transform; visibility: hidden; }
+/* The flame stands in the dumpster's open lid (--base, 28 of the bin's 32 rows up) and is as
+   tall as the thread is hot. Its drawing sits on the box's floor, so it never floats. */
+.g-dumpsterfire .flame { position: absolute; left: 50%; bottom: calc(var(--base) - 0.7em); height: calc(100% - var(--base) + 0.7em); aspect-ratio: 13 / 16; max-width: 100%; translate: -50% 0; transform: scale(0); transform-origin: 50% 100%; will-change: transform; visibility: hidden; }
 .g-dumpsterfire .lane.over .flame { visibility: visible; }
-.g-dumpsterfire .flame .px { display: block; width: 100% !important; height: 100% !important; }
+.g-dumpsterfire .flame .px { display: block; width: 100% !important; height: 100% !important; background-position: 50% 100% !important; }
 .g-dumpsterfire .flame.leap { animation: g-dumpsterfire-leap 0.14s steps(3); }
 .g-dumpsterfire .flame.hit { animation: g-dumpsterfire-hit 0.1s steps(2); }
 @keyframes g-dumpsterfire-leap { from { transform: scaleY(0.25); } }
