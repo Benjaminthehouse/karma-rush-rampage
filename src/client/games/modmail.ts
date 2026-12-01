@@ -1,9 +1,34 @@
 import './modmail.css';
-import { COLOR, comment, h, person, pick, pulse, ratio, shuffled, sprite, type Btn, type GameFactory, type Mood } from './common';
+import { COLOR, actor, comment, defineSprite, h, pick, pulse, randInt, ratio, shuffled, sprite, type ActorMood, type Btn, type GameFactory } from './common';
+
+// The mod's shades for "lol no": one sprite pixel is one pixel of the bear's head, ear to ear over the eyes.
+defineSprite('modmail-shades', `
+....kkkkkkkkkkkkkkkkkkkkkkkkkkkkk....
+kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk
+kkkkkkkWWkkWkkkk.....kkkWWkkWkkkkkkkk
+....kkWWkkWkkkkk.....kkWWkkWkkkkk....
+....kWWkkWkkkkkk.....kWWkkWkkkkkk....
+....kkkkkkkkkkkk.....kkkkkkkkkkkk....
+....kkkkkkkkkkkk.....kkkkkkkkkkkk....
+....kkkkkkkkkkkk.....kkkkkkkkkkkk....
+.....kkkkkkkkkk.......kkkkkkkkkk.....
+......kkkkkkkk.........kkkkkkkk......`);
+const BEAR = 0.28; // the mod's size: an actor is 16 of these wide
+const HEAD = 43; // and his drawn head is this many art pixels across
 
 const APPEALS = [
   'MY BAD!',
   'PLEASE?',
+  'WHOOPS!',
+  'I’M NEW',
+  'BUT WHY',
+  'HI MODS',
+  'IT’S ME',
+  'NO WAIT',
+  'HELP ME',
+  'BAD DAY',
+  'I CRIED',
+  'COME ON',
   'UNBAN ME',
   'MODS PLS',
   'WHY THO?',
@@ -16,6 +41,8 @@ const APPEALS = [
   'WRONG GUY',
   'MERCY PLS',
   'I’M SORRY',
+  'MODS RULE',
+  'LAST TIME',
   'IT WAS LAG',
   'MY CAT DID',
   'MY BROTHER',
@@ -31,6 +58,8 @@ const APPEALS = [
   'I’LL BEHAVE',
   'PRETTY PLS?',
 ];
+const SHORT = 7; // letters in the shortest appeal
+const LONG = 11; // and in the longest
 // Each sent appeal knocks the ban down a step.
 const BAN = ['PERMANENT', '1 YEAR', '1 MONTH', '1 WEEK', '1 HOUR', 'UNBANNED'];
 const REASONS = ['Banned: too many puns', 'Banned: said “first”', 'Banned: reposted a repost', 'Banned: broke rule 4'];
@@ -43,16 +72,28 @@ const REPLIES = [
 ];
 const AFTER = ['ok you can stop', 'we get it', 'go touch grass', 'this is not a chat'];
 // The mod's face before any mail, after each of the five replies, and once you will not stop writing.
-const MOODS: Mood[] = ['angry', 'cool', 'angry', 'idle', 'sad', 'happy', 'dead'];
+const MOODS: ActorMood[] = ['angry', 'peep', 'angry', 'idle', 'shock', 'happy', 'sleep'];
 const TOGETHER = 200; // ms: SEND this soon before the last letter was meant to land after it
 
-export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
-  const want = 8 + Math.round(level * 0.6); // letters per appeal: 8 at first, 10 by the last round
-  // A dozen appeals is more than anyone can send in one round.
-  const lines = shuffled(rng, APPEALS.filter((a) => Math.abs(a.length - want) <= 1)).slice(0, 12);
+export const create: GameFactory = ({ root, rng, level, me, sub, good, bad, fx }) => {
   const replies = REPLIES.map((r) => pick(rng, r));
+  // The five appeals that lift the ban add up to the same number of letters for everyone in a round:
+  // 38 in the first round and one more each round after. With the five sends that is 43 presses
+  // (5.4 a second) rising to 47 (5.9 a second), which two thumbs can do. Short and long appeals are
+  // mixed: each takes a length that still lets the rest fit.
+  const sizes: number[] = [];
+  for (let left = 38 + level, n = replies.length; n > 0; n--) {
+    const len = randInt(rng, Math.max(SHORT, left - LONG * (n - 1)), Math.min(LONG, left - SHORT * (n - 1)));
+    sizes.push(len);
+    left -= len;
+  }
+  const deck = shuffled(rng, APPEALS);
+  const deal = (len: number) => deck.splice(Math.max(0, deck.findIndex((a) => a.length === len)), 1)[0];
+  const first = shuffled(rng, sizes).map(deal);
+  // With seven more, a dozen appeals is more than anyone can send in one round.
+  const lines = [...first, ...deck.slice(0, 7)];
   // Par is the five appeals that lift the ban; every letter and every send is one press.
-  const par = lines.slice(0, replies.length).reduce((n, l) => n + l.length + 1, 0);
+  const par = first.reduce((n, l) => n + l.length + 1, 0);
   let idx = 0;
   let typed = 0;
   let last = -1; // the key that typed the previous letter of this appeal; either may start one
@@ -69,7 +110,13 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
   const ban = h('div', 'ban');
   const term = h('b', '', BAN[0]);
   const now = h('div', 'now');
-  now.append(sprite('lock', { px: 0.14 }), h('span', '', 'YOUR BAN'), term);
+  // The ban is in the player's name when the game knows it.
+  const tag = h('div', me.length > 14 ? 'tag long' : 'tag');
+  if (me !== 'you') tag.append(h('em', '', `u/${me}`));
+  tag.append(h('span', '', 'YOUR BAN'));
+  const notice = h('div', 'notice');
+  notice.append(tag, term);
+  now.append(sprite('lock', { px: 0.22 }), notice);
   const steps = h('div', 'steps');
   const pips = replies.map(() => {
     const p = h('i');
@@ -78,17 +125,19 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
   });
   ban.append(now, steps);
   const counter = h('div', 'counter');
-  const mod = person({ tone: 'brown', kind: 'bear', hat: 'mod', mood: MOODS[0], px: 0.28 });
+  const mod = actor('modbear', { mood: MOODS[0], px: BEAR });
+  const bear = h('div', 'bear');
+  bear.append(mod.el, sprite('modmail-shades', { px: (BEAR * 16) / HEAD }, 'shades'));
   const reply = comment({ user: 'the_mod', text: pick(rng, REASONS), mod: true });
-  counter.append(mod.el, reply.el);
+  counter.append(bear, reply.el);
   office.append(ban, counter);
   const inbox = h('div', 'inbox');
   const mail = h('div', 'mail');
   const to = h('div', 'to');
-  to.append(sprite('envelope', { px: 0.09 }), h('span', '', 'TO: THE MODS'));
+  to.append(sprite('envelope', { px: 0.18 }), h('span', '', `TO: r/${sub} MODS`));
   const line = h('div', 'line');
   mail.append(to, line);
-  const fly = sprite('envelope', { px: 0.24 }, 'fly');
+  const fly = sprite('envelope', { px: 0.2 }, 'fly');
   const row = h('div', 'keys');
   const keys = [0, 1, 2].map((i) => {
     const k = h('div', `key c-${COLOR[i]}`, i === 1 ? 'SEND' : '');
@@ -104,7 +153,8 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
   const cap = (i: number) => (text()[i] === ' ' ? '_' : text()[i] ?? '');
 
   function show() {
-    const done = typed >= text().length;
+    const len = text().length;
+    const done = typed >= len;
     if (shown !== idx) {
       shown = idx;
       line.replaceChildren(...[...text()].map((ch) => h('i', '', ch)));
@@ -112,10 +162,14 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
     }
     [...line.children].forEach((c, i) => (c.className = i < typed ? 'on' : i === typed ? `next c-${COLOR[nextKey()]}` : ''));
     mail.classList.toggle('ready', done);
-    // The lit key is the pad to press; a typing key shows the letter it will type.
+    // The lit key is the pad to press; a typing key shows the letter it will type. A key with
+    // nothing left to type in this appeal keeps the letter it typed last, greyed out.
     keys.forEach((k, i) => k.classList.toggle('lit', i === (done ? 1 : nextKey())));
-    keys[nextKey()].textContent = cap(typed);
-    keys[2 - nextKey()].textContent = cap(typed + 1);
+    [nextKey(), 2 - nextKey()].forEach((k, turn) => {
+      const spent = typed + turn >= len;
+      keys[k].textContent = cap(spent ? typed + turn - 2 : typed + turn);
+      keys[k].classList.toggle('spent', spent);
+    });
   }
   show();
 
@@ -140,12 +194,14 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
     reply.text.textContent = replies[idx - 1] ?? AFTER[(idx - replies.length - 1) % AFTER.length];
     pulse(reply.el, 'pop-in');
     mod.mood(MOODS[Math.min(idx, MOODS.length - 1)]);
-    pulse(mod.el, 'bump');
+    // The first refusal comes with the shades on.
+    bear.classList.toggle('cool', idx === 1);
+    pulse(bear, 'bump');
     if (idx === replies.length) {
       ban.classList.add('free');
       fx.flash('gold');
       fx.burst(ban, 'gold', 30);
-      fx.burst(mod.el, 'green', 16);
+      fx.burst(bear, 'green', 16);
       fx.pop(counter, 'FREE AT LAST!', 'gold');
       fx.sound('power');
     } else fx.burst(ban, 'gold', 10);
