@@ -4,7 +4,7 @@ export default defineGame({
   id: 'rugpull',
   title: 'Rug Pull',
   shout: 'SELL BEFORE IT CRASHES!',
-  how: 'Each button sells the coin above it. Sell in the gold band, before it hits the top!',
+  how: 'Each button sells its coin. Higher is richer, but a shaking coin is about to go.',
   labels: ['SELL', 'SELL', 'SELL'],
   duration: 8000,
   kind: 'timing',

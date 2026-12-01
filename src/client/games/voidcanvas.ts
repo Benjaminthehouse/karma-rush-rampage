@@ -113,15 +113,13 @@ kpPk`);
 
 const PX = 0.65 / 2; // one void-edge pixel in em: half a canvas pixel (the canvas is 13em wide)
 const TONE: Tone[] = ['red', 'green', 'blue'];
-const NOW_PX = 0.27; // the bucket to press now: the biggest cue on stage, its pixels close to OP's
 
 export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx }) => {
   // The void bites harder the more canvas you hold, so every pace finds its own frontline
   // and only a fast painter can pin it against the edge. Tuned for people, who read each
   // colour before pressing: two presses a second holds about two thirds of the canvas
-  // in the first round, three a second nearly 90%. The last round bites only a little
-  // harder, so an unhurried but correct painter still sees the smiley.
-  const biteGap = (cols: number) => 1000 / (0.7 + level * 0.06 + 3 * (cols / COLS) ** 2);
+  // in the first round, three a second nearly 90%.
+  const biteGap = (cols: number) => 1000 / (0.7 + level * 0.1 + 3 * (cols / COLS) ** 2);
   const seq: Btn[] = [];
   while (seq.length < 120) {
     const b = randBtn(rng);
@@ -129,9 +127,9 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
     if (seq.length >= 2 && seq[seq.length - 1] === b && seq[seq.length - 2] === b) continue;
     seq.push(b);
   }
-  // A raid eats RAID columns in one gulp: one raid in the first two rounds, two after that,
+  // A raid eats RAID columns in one gulp: one raid in the first round, three in the last,
   // never in the closing second and a half.
-  const raidCount = Math.min(2, 1 + Math.floor(level / 2));
+  const raidCount = 1 + Math.floor(level / 2);
   const slot = (duration - 3300) / raidCount;
   const raids = Array.from({ length: raidCount }, (_, i) => 1700 + slot * (i + rng() * 0.7));
   const chat = shuffled(rng, CHAT);
@@ -156,22 +154,17 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
   // void creeps in from the right with a troll grinning inside it.
   const wrap = h('div', 'g-voidcanvas scene-night');
 
-  // The paint queue: the big bucket is the colour to press now, its name on a tag beside it,
-  // and the next three wait in a row under the tag.
+  // The paint queue: a row of buckets, the big one first is the colour to press now.
   const queue = h('div', 'queue');
   const now = h('div', 'now');
-  const nowBucket = sprite('voidcanvas-bucket', { tone: 'red', px: NOW_PX }, 'nowb');
+  const nowBucket = sprite('voidcanvas-bucket', { tone: 'red', px: 0.22 });
   const label = h('b', 'label');
   const name = h('span');
   const dots = h('span', 'dots');
   label.append(name, dots);
-  const later = [1, 2, 3].map((i) => sprite('voidcanvas-bucket', { tone: 'red', px: 0.15 }, `later l${i}`));
-  const next = h('div', 'next-up');
-  next.append(...later);
-  const side = h('div', 'side');
-  side.append(label, next);
-  now.append(nowBucket, side);
-  queue.append(now);
+  now.append(nowBucket, label);
+  const later = [1, 2, 3, 4].map((i) => sprite('voidcanvas-bucket', { tone: 'red', px: 0.15 }, `later l${i}`));
+  queue.append(now, ...later);
 
   // The canvas: the art underneath, the void sliding over its right-hand side.
   const canvas = h('div', 'canvas');
@@ -179,7 +172,7 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
   art.innerHTML = artSvg();
   const voidEl = h('div', 'void');
   const edge = sprite('voidcanvas-edge', { px: PX }, 'edge');
-  const troll = actor('troll', { px: 0.19 });
+  const troll = actor('troll', { px: 0.17 });
   troll.el.classList.add('troll');
   voidEl.append(edge, troll.el);
   const omenEl = h('i', 'omen');
@@ -193,12 +186,12 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
 
   // The scaffold in front of the canvas: the hero painter with a brush, two helpers with buckets.
   const crew = h('div', 'crew');
-  const helper = actor('npc', { px: 0.22 });
+  const helper = actor('npc', { px: 0.18 });
   const hero = actor('op', { px: 0.29 });
-  const watcher = actor('lurker', { px: 0.22 });
+  const watcher = actor('lurker', { px: 0.18 });
   const brush = sprite('voidcanvas-brush', { tone: 'red', px: 0.2 }, 'brush');
-  const pail = sprite('voidcanvas-bucket', { tone: 'gold', px: 0.15 }, 'pail');
-  const pail2 = sprite('voidcanvas-bucket', { tone: 'purple', px: 0.15 }, 'pail');
+  const pail = sprite('voidcanvas-bucket', { tone: 'gold', px: 0.13 }, 'pail');
+  const pail2 = sprite('voidcanvas-bucket', { tone: 'purple', px: 0.13 }, 'pail');
   const left = h('div', 'mate');
   left.append(helper.el, pail);
   const mid = h('div', 'mate hero');
@@ -215,13 +208,9 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
   l.append(ours, ' CANVAS');
   r.append('VOID ', theirs);
   plank.append(l, r);
-  // A cross rail between the poles, which run down to the roof's parapet.
-  const legs = h('div', 'legs');
-  legs.append(h('i', 'rail'));
   const scaffold = h('div', 'scaffold');
-  scaffold.append(crew, plank, legs);
+  scaffold.append(crew, plank);
 
-  // The chat line is painted on the roof's parapet, the wall the scaffold stands on.
   const note = h('div', 'g-note');
   wrap.append(queue, canvas, scaffold, note);
   root.append(wrap);
@@ -235,7 +224,7 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
 
   function show() {
     const b0 = want();
-    setSprite(nowBucket, 'voidcanvas-bucket', { tone: TONE[b0], px: NOW_PX });
+    setSprite(nowBucket, 'voidcanvas-bucket', { tone: TONE[b0], px: 0.22 });
     setSprite(brush, 'voidcanvas-brush', { tone: TONE[b0], px: 0.2 });
     now.className = `now c-${COLOR[b0]}`;
     name.textContent = COLOR_NAME[b0];
@@ -271,10 +260,9 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
     const won = held === COLS;
     const m = (a: ActorMood, b: ActorMood, c: ActorMood, d: ActorMood, e: ActorMood) => (panic ? a : oops ? b : cheer ? c : won ? d : e);
     hero.mood(m('shock', 'shock', 'happy', 'cool', 'idle'));
-    helper.mood(m('angry', 'shock', 'happy', 'happy', 'idle'));
+    helper.mood(m('sad', 'shock', 'happy', 'happy', 'idle'));
     watcher.mood(m('shock', 'shock', 'wink', 'cool', 'idle'));
-    // The troll grins at a bite, a raid or a wrong colour, and sulks when paint lands.
-    troll.mood(panic || oops || t < biteUntil ? 'happy' : cheer ? 'angry' : 'idle');
+    troll.mood(panic || t < biteUntil ? 'happy' : cheer ? 'angry' : 'idle');
   }
 
   return {
@@ -324,8 +312,7 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
       show();
       // The next bucket punches in and the hero swings the brush, so two of the same colour
       // in a row still read as a new prompt.
-      pulse(nowBucket, 'next');
-      pulse(label, 'next');
+      pulse(now, 'next');
       pulse(mid, 'bump');
       moods(t);
     },

@@ -1,23 +1,17 @@
 import './slashs.css';
-import { actor, COLOR, COLOR_NAME, clamp1000, dealer, defineSprite, h, pulse, randBtn, shuffled, sprite, type Btn, type GameFactory, type Tone } from './common';
+import { actor, COLOR, COLOR_NAME, clamp1000, dealer, defineSprite, h, person, pulse, randBtn, shuffled, sprite, type Btn, type GameFactory, type Tone } from './common';
 
-// The joke, sailing over your head: a paper plane, nose up and to the right. The grid is the
-// box of the drawn plane (art/sprites/slashs-plane.png), which is shown in its place.
+// The joke, sailing over your head.
 defineSprite('slashs-plane', `
-..............kk
-...........kkkwk
-........kkkwwwwk
-.....kkkwwwwwdk.
-..kkkwwwwwwddwk.
-kkwwwwwwwddwwwk.
-kwwwwwwddwwwwk..
-.kkkkkdwwwwwwk..
-.....kdkwwwwk...
-.....kdkwwwwk...
-.....kkkkwwk....
-........kwwk....
-........kwk.....
-........kk......`);
+kkk.............
+kwwkkk..........
+.kwwwwkkk.......
+..kwwwwwwkkk....
+...kwwwwwwwwkkk.
+....kddddddddddk
+.....kwwdkkkkkk.
+......kwdk......
+.......kkk......`);
 
 // {c} becomes the colour word. Plain orders shout it on its own colour; dry ones make you read.
 const PLAIN = ['Press {c}.', 'Hit {c}!', 'Smash {c}!', 'Go {c}. Trust me.', '{c}. Obviously.', 'It’s {c}. Easy.'];
@@ -26,14 +20,10 @@ const USERS = ['trust_me_bro', 'well_actually', 'SourceIMadeItUp', 'literally_la
 const SKINS: Tone[] = ['gold', 'pink', 'teal', 'purple', 'orange'];
 const KINDS = ['plain', 'cat', 'bear'] as const;
 const AWARDS = ['BIG BRAIN', 'READ THE ROOM', 'SARCASM PHD', 'NOT A BOT', 'TOUCHED GRASS', 'TONE POLICE', 'GALAXY BRAIN', 'CERTIFIED LURKER'];
-// Each award with the pixel size that draws it as big as the others: the coin's box is a
-// little smaller than the star's, and the crown's is only half as tall.
-const PRIZES: [string, number][] = [['star', 0.2], ['coin', 0.22], ['trophy', 0.2], ['heart', 0.2], ['crown', 0.3]];
+const PRIZES = ['star', 'coin', 'trophy', 'heart', 'crown'];
 
 const GAP = 140; // ms an upvoted comment lingers before the next one
 const LOCK = 400; // ms a misread costs
-// The Troll's little moves (stepped, in the CSS). One at a time.
-const MOVES = ['snicker', 'hop', 'sink', 'fume'];
 
 export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
   // Comments to read right for a full score: a decision about every 560 ms, tightening to 440 ms.
@@ -63,8 +53,7 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
   let nextAt = -1; // when the answered card makes way for the next; -1 while a card is live
 
   // The scene: feed street. The Troll stands on the pavement holding up a picket sign with
-  // the order on it. When it is sarcasm, a gold /s sticker is slapped on the sign's top corner,
-  // where reading starts.
+  // the order on it. When it is sarcasm, a gold /s sticker is slapped on the sign's corner.
   const wrap = h('div', 'g-slashs scene-street');
   const rule = h('div', 'rule');
   rule.innerHTML = '<em>/s</em> = any <b>OTHER</b> colour';
@@ -77,39 +66,33 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
   const text = h('span');
   say.append(text);
   const foot = h('div', 'foot');
-  const up = sprite('up', { tone: 'orange', px: 0.16 }, 'up');
+  const up = sprite('up', { tone: 'orange', px: 0.17 }, 'up');
   const votes = h('b', 'votes', '0');
-  // The streak, flaired on the sign beside the votes. Empty until there is one to shout about.
-  const note = h('div', 'note');
-  foot.append(up, votes, note);
+  foot.append(up, votes);
   const sticker = h('div', 'sticker', '/s');
-  // Only shown when a /s is taken literally: the joke flies over OP's head.
+  // Only shown when a /s is taken literally.
   const over = h('div', 'over');
-  const op = actor('op', { mood: 'shock', px: 0.3 });
-  over.append(sprite('slashs-plane', { px: 0.24 }, 'plane'), op.el, h('b', '', 'WHOOSH'));
+  const you = person({ tone: 'gold', mood: 'shock', px: 0.2 });
+  over.append(sprite('slashs-plane', { px: 0.28 }, 'plane'), you.el, h('b', '', 'WHOOSH'));
   card.append(who, say, foot, sticker, over);
   const troll = actor('troll', { px: 0.42 });
-  // The awards for reading the room, pinned along the kerb under the sign as they are won. No
-  // empty slots and no second rule to read: the first award explains itself when it lands.
+  picket.append(card, h('i', 'stick'), troll.el);
+  const me = h('div', 'me');
   const shelf = h('div', 'shelf');
   const slots = Array.from({ length: 5 }, () => h('i', 'slot'));
   shelf.append(...slots);
-  picket.append(card, h('i', 'stick'), troll.el, shelf);
-  wrap.append(rule, picket);
+  const note = h('div', 'note', '3 IN A ROW PINS AN AWARD');
+  me.append(shelf, note);
+  wrap.append(rule, picket, me);
   root.append(wrap);
 
   const now = () => cards[idx % cards.length];
-  const move = (cls: string) => {
-    troll.el.classList.remove(...MOVES);
-    pulse(troll.el, cls);
-  };
 
   function show() {
     const c = now();
     card.className = c.sarcasm ? 'card sarcasm' : 'card';
-    // The Troll cannot keep a straight face when it is being sarcastic: a wink and a snicker.
+    // The Troll cannot keep a straight face when it is being sarcastic.
     troll.mood(c.sarcasm ? 'wink' : 'idle');
-    if (c.sarcasm) move('snicker');
     name.textContent = `u/${c.user}`;
     const word = c.dry ? `<b>${COLOR_NAME[c.btn].toLowerCase()}</b>` : `<b class="chip c-${COLOR[c.btn]}">${COLOR_NAME[c.btn]}</b>`;
     text.innerHTML = c.line.replace('{c}', word);
@@ -138,13 +121,11 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
         if (c.sarcasm) {
           card.classList.add('whoosh');
           troll.mood('happy'); // got you
-          move('snicker');
           fx.sound('whoosh');
           bad(card);
         } else {
           card.classList.add('miss');
           troll.mood('angry');
-          move('fume');
           pulse(card, 'shake');
           bad(card, 'THEY MEANT IT');
         }
@@ -154,14 +135,12 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
         nextAt = t + GAP;
         card.classList.add('ok');
         troll.mood(c.sarcasm ? 'sad' : 'happy');
-        move(c.sarcasm ? 'sink' : 'hop');
         pulse(up, 'bump');
         good(up);
         if (c.sarcasm) fx.pop(card, 'GOT THE JOKE', 'gold');
         if (streak % 3 === 0) {
           const slot = slots[Math.min(pinned, slots.length - 1)];
-          const [prize, px] = PRIZES[pinned % PRIZES.length];
-          slot.replaceChildren(sprite(prize, { px }));
+          slot.replaceChildren(sprite(PRIZES[pinned % PRIZES.length], { px: 0.2 }));
           slot.classList.add('on');
           pulse(slot, 'pop-in');
           fx.poof(slot);
@@ -172,7 +151,7 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
         }
       }
       votes.textContent = String(right - wrong);
-      note.textContent = streak >= 2 ? `${streak} IN A ROW!` : '';
+      note.textContent = streak >= 2 ? `${streak} IN A ROW!` : '3 IN A ROW PINS AN AWARD';
     },
     tick: sync,
     score: () => clamp1000((1000 * (right - wrong)) / par),

@@ -1,47 +1,29 @@
-/* A casino floor: the slot machine fills the stage, the Ape stands at its lever below. */
-.g-jackpot { justify-content: space-between !important; gap: 0.5em !important; padding: 0.6em 0.6em 0.3em !important; }
+/* A casino floor: the slot machine fills the top, the Ape stands at it below. */
+.g-jackpot { justify-content: space-between !important; gap: 0 !important; padding: 0.6em 0.6em 0.3em !important; }
 
-/* The cabinet spans the stage, so each reel stands over its own pad (a tap on a reel is that pad). */
-.g-jackpot .cabinet { position: relative; flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 0.4em; padding: 0.4em 0.5em 0.5em; background: #c8323c; box-shadow: 0 0 0 0.22em #0b1020, 0.3em 0.3em 0 0.22em #0b102088, inset 0 0.4em 0 0 #ff6b74, inset 0 -0.4em 0 0 #8e1a2c; }
+/* The cabinet: gold marquee, three reels behind glass, a coin tray, a lever on the side. */
+.g-jackpot .cabinet { position: relative; flex: 1 1 auto; min-height: 0; max-height: 21em; width: min(100% - 2.6em, 16em); margin-right: 2.2em; display: flex; flex-direction: column; align-items: stretch; gap: 0.4em; padding: 0.4em 0.5em 0.5em; background: #c8323c; box-shadow: 0 0 0 0.22em #0b1020, 0.4em 0.45em 0 0.22em #0b102088, inset 0 0.4em 0 0 #ff6b74, inset 0 -0.4em 0 0 #8e1a2c; }
 .g-jackpot .marquee { flex: none; text-align: center; color: #0b1020; background: var(--gold); font-size: 1.05em; letter-spacing: 0.08em; line-height: 1.2; box-shadow: 0 0 0 0.16em #0b1020, inset 0 -0.2em 0 0 #c98a10; }
 .g-jackpot .marquee.g-jackpot-lit { animation: g-jackpot-lit 0.3s steps(2) 2; }
 @keyframes g-jackpot-lit { 50% { opacity: 0.4; } }
-.g-jackpot .machine { position: relative; flex: 1 1 auto; min-height: 0; display: flex; gap: 0.35em; padding: 0.35em; background: #0b1020; }
-
-/* A reel: the next symbol small above, the payline slot dead centre, the pad colour along the foot. */
-.g-jackpot .reel { position: relative; flex: 1; min-width: 0; min-height: 8em; display: grid; grid-template-rows: minmax(0, 1fr) 4.4em minmax(0, 1fr); justify-items: center; background: #fff8e2; overflow: hidden; }
-.g-jackpot .reel.stopped { background: #ffe7a8; box-shadow: inset 0 0 0 0.3em var(--c); }
+.g-jackpot .machine { flex: 1 1 auto; min-height: 0; display: flex; gap: 0.35em; padding: 0.35em; background: #0b1020; }
+.g-jackpot .reel { position: relative; flex: 1; min-width: 0; min-height: 6em; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.7em; padding-bottom: 0.5em; background: #fff8e2; overflow: hidden; }
+.g-jackpot .reel.stopped { background: #ffe7a8; }
 .g-jackpot .stripe { position: absolute; left: 0; right: 0; bottom: 0; height: 0.5em; background: var(--c); }
-.g-jackpot .sym { position: relative; }
-.g-jackpot .sym.next { grid-row: 1; align-self: end; margin-bottom: 0.5em; opacity: 0.45; }
+.g-jackpot .sym.next { opacity: 0.45; }
 .g-jackpot .sym.next.gone { visibility: hidden; }
-.g-jackpot .slot { grid-row: 2; position: relative; width: 100%; display: flex; align-items: center; justify-content: center; }
-.g-jackpot .sym.drop { animation: g-jackpot-drop 0.09s steps(3); }
-@keyframes g-jackpot-drop { from { transform: translateY(-90%); } }
-/* The symbol leaving the line: hidden until it slides down through the foot of the reel. */
-.g-jackpot .sym.out { position: absolute; left: 0; right: 0; top: 0; bottom: 0; margin: auto; visibility: hidden; }
-.g-jackpot .sym.out.slide { animation: g-jackpot-slide 0.09s steps(3); }
-@keyframes g-jackpot-slide { from { visibility: visible; transform: translateY(0); } to { visibility: visible; transform: translateY(150%); } }
-/* The removed post: its words across the grey card. */
-.g-jackpot .sym.rm::after { content: '[removed]'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #3a4370; font-size: 0.72em; line-height: 1; white-space: nowrap; }
+.g-jackpot .sym.drop { animation: g-jackpot-drop 0.1s ease-out; }
+@keyframes g-jackpot-drop { from { transform: translateY(-80%) scale(0.53); opacity: 0.45; } }
+.g-jackpot .tray { flex: none; height: 1.2em; display: flex; align-items: flex-end; justify-content: center; gap: 0.05em; overflow: hidden; background: #0b1020; padding: 0 0.3em 0.1em; }
+.g-jackpot .tray .coin { animation: g-jackpot-clink 0.18s ease-out; }
+@keyframes g-jackpot-clink { from { transform: translateY(-0.8em); opacity: 0; } }
+.g-jackpot .lever { position: absolute; left: 100%; top: 2.2em; margin-left: 0.2em; transform-origin: 50% 95%; }
+.g-jackpot .lever.pull { animation: g-jackpot-pull 0.32s ease-out; }
+@keyframes g-jackpot-pull { 40% { transform: scaleY(-0.6); } }
 
-/* The payline: one gold frame across the three reels, round the symbols that count. */
-.g-jackpot .payline { position: absolute; left: 0; right: 0; top: 50%; height: 4.9em; margin-top: -2.45em; border: 0.25em solid var(--gold); box-shadow: 0 0 0 0.12em #0b1020, inset 0 0 0 0.12em #0b1020; pointer-events: none; }
-
-.g-jackpot .tray { flex: none; height: 2.8em; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; background: #0b1020; padding: 0 0.3em 0.1em 1.9em; }
-.g-jackpot .tray .coin { margin-left: -1.6em; animation: g-jackpot-clink 0.18s steps(3); }
-@keyframes g-jackpot-clink { from { transform: translateY(-1.2em); } }
-
-/* The gold count on a plaque, the Ape at the lever. */
-.g-jackpot .floor { flex: none; width: 100%; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 0.3em; }
-.g-jackpot .crew { display: flex; align-items: flex-end; gap: 0.1em; }
+/* The Ape at the machine, the gold count on a plaque. */
+.g-jackpot .floor { flex: none; width: min(100% - 1.4em, 16.5em); display: flex; align-items: flex-end; justify-content: space-between; margin-top: -1.4em; }
 .g-jackpot .ape { position: relative; transform-origin: 50% 100%; }
-.g-jackpot .ape.g-jackpot-hop { animation: g-jackpot-hop 0.24s step-end; }
-@keyframes g-jackpot-hop { 0% { transform: translateY(-0.4em); } 33% { transform: translateY(-0.8em); } 66% { transform: translateY(-0.4em); } 100% { transform: none; } }
-/* All three gold: the Ape dances, facing one way then the other (a mirror, never a tilt). */
-.g-jackpot .ape.g-jackpot-wild { animation: g-jackpot-wild 0.6s step-end; }
-@keyframes g-jackpot-wild { 0% { transform: translateY(-1.2em) scaleX(-1); } 25% { transform: none; } 50% { transform: translateY(-1.2em); } 75% { transform: scaleX(-1); } 100% { transform: none; } }
-.g-jackpot .lever { transform-origin: 50% 100%; background-position: center bottom !important; }
-.g-jackpot .lever.pull { animation: g-jackpot-pull 0.36s steps(2); }
-@keyframes g-jackpot-pull { 40% { transform: scaleY(0.55); } }
-.g-jackpot .note { flex: none; margin-bottom: 0.3em; background: #0b1020; color: var(--gold); font-size: 1em; padding: 0.1em 0.5em; box-shadow: 0 0 0 0.12em #0b1020; }
+.g-jackpot .ape.g-jackpot-wild { animation: g-jackpot-wild 0.45s ease-out; }
+@keyframes g-jackpot-wild { 25% { transform: translateY(-1.2em) rotate(-12deg); } 50% { transform: translateY(0) rotate(0); } 75% { transform: translateY(-0.7em) rotate(12deg); } }
+.g-jackpot .note { flex: none; margin-bottom: 0.3em; background: #0b1020; color: var(--gold); font-size: 0.9em; padding: 0 0.5em; }

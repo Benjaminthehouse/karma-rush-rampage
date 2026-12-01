@@ -80,23 +80,21 @@ assert.equal(new Set(lineupFor(d1).map((r) => r.id)).size, 5);
 // ---- the plain draw (no options) never moves: Live Party and Practice are dealt by it on
 // both sides. These line-ups were recorded before the daily draw got its own rules. The pools
 // are spelled out, so a game added to the catalogue or to RUSH_POOL later does not move them.
-// Three moved on purpose when Dumpster Fire became a reaction game instead of a mash game
-// (a game's kind steers the draw). No played day moves: the server stores a day's deal.
 {
   const ALL_V1 = 'aitaverdict anypercent automodsays bananascale banevasion cakeday chartcrime commentchain controversial cookiewall copypasta crosspost deepfry dodge doomscroll dumpsterfire firstcomment flair fridaydeploy haikubot hypeballoon jackpot maincharacter microwave modmail modqueue ninetynine notarobot npccheck oddlystack peak poll popuppanic rant regenerate repostradar rugpull selfpromo servers settleit sideeye sixfingers slashs sortbynew sortbytop stonks tinypiano tothemoon upvote voidcanvas votemath worksonmine'.split(' ');
   const POOL_V1 = 'aitaverdict anypercent automodsays bananascale cakeday chartcrime controversial copypasta crosspost deepfry dodge dumpsterfire firstcomment flair fridaydeploy haikubot hypeballoon jackpot maincharacter modmail modqueue notarobot npccheck oddlystack poll popuppanic regenerate repostradar rugpull selfpromo servers sideeye slashs sortbynew stonks tothemoon upvote voidcanvas worksonmine'.split(' ');
   const PLAIN: [string, string[], [string, number][]][] = [
     ['2026-11-19', ALL_V1, [['anypercent', 2144723448], ['jackpot', 2595066764], ['npccheck', 3618989884], ['rugpull', 2225728053], ['bananascale', 1576825108]]],
-    ['2026-11-19', POOL_V1, [['haikubot', 1243207820], ['hypeballoon', 559276637], ['anypercent', 699979582], ['bananascale', 1048779521], ['dumpsterfire', 122434701]]],
+    ['2026-11-19', POOL_V1, [['haikubot', 1243207820], ['hypeballoon', 559276637], ['anypercent', 699979582], ['bananascale', 1048779521], ['notarobot', 4093264297]]],
     ['2026-12-08', ALL_V1, [['aitaverdict', 3192976298], ['crosspost', 2478477865], ['rugpull', 247501691], ['regenerate', 3901810501], ['cakeday', 2756866286]]],
     ['2026-12-08', POOL_V1, [['dumpsterfire', 69628466], ['rugpull', 487463706], ['deepfry', 2521022007], ['chartcrime', 3408393693], ['notarobot', 246756968]]],
     ['2026-12-25', ALL_V1, [['sideeye', 1806073377], ['voidcanvas', 1221934152], ['upvote', 3775938828], ['peak', 3607290075], ['poll', 3678461402]]],
     ['2026-12-25', POOL_V1, [['jackpot', 1100852059], ['modmail', 749322757], ['sortbynew', 2415549782], ['modqueue', 1231921859], ['regenerate', 2477234349]]],
     ['practice-k3x9', ALL_V1, [['rugpull', 3660616067], ['cookiewall', 3335489941], ['jackpot', 875187710], ['tothemoon', 160814170], ['repostradar', 1386769479]]],
     ['practice-k3x9', POOL_V1, [['stonks', 3368151930], ['repostradar', 3625388728], ['popuppanic', 4061397245], ['controversial', 1517383206], ['servers', 1389122194]]],
-    ['t3_x-kf12oi', ALL_V1, [['commentchain', 3449655254], ['hypeballoon', 2189226536], ['haikubot', 682272965], ['dumpsterfire', 1826744885], ['aitaverdict', 132196074]]],
+    ['t3_x-kf12oi', ALL_V1, [['commentchain', 3449655254], ['hypeballoon', 2189226536], ['haikubot', 682272965], ['aitaverdict', 865518723], ['tothemoon', 676841533]]],
     ['t3_x-kf12oi', POOL_V1, [['sortbynew', 3131412421], ['aitaverdict', 882524073], ['dodge', 802214869], ['stonks', 962995575], ['flair', 2292775490]]],
-    ['a', ALL_V1, [['popuppanic', 2344802925], ['haikubot', 4241969246], ['dumpsterfire', 3022077948], ['aitaverdict', 1489339143], ['chartcrime', 2157512110]]],
+    ['a', ALL_V1, [['popuppanic', 2344802925], ['haikubot', 4241969246], ['aitaverdict', 1754633900], ['chartcrime', 1363437429], ['maincharacter', 4183278800]]],
     ['a', POOL_V1, [['notarobot', 1785613508], ['controversial', 1106712822], ['voidcanvas', 1285048732], ['hypeballoon', 1886981458], ['aitaverdict', 3084026886]]],
     ['x', ['upvote', 'deepfry', 'haikubot', 'modmail', 'servers', 'dodge'], [['servers', 896767163], ['dodge', 2593616391], ['deepfry', 1391832180], ['haikubot', 1156924653], ['upvote', 2486661088]]],
     ['x', ['upvote', 'gone', 'dodge'], [['upvote', 216243612], ['dodge', 2593616391]]],
@@ -446,7 +444,7 @@ assert.equal(familyOf('deepfry'), 'deepfry', 'a game that is not listed is its o
   }
 
   // 3. Four mash games in a pool of six: the kind rule gives way; family and slot rules do not.
-  const mashy = ['upvote', 'deepfry', 'haikubot', 'servers', 'modqueue', 'slashs'];
+  const mashy = ['upvote', 'deepfry', 'haikubot', 'dumpsterfire', 'modqueue', 'slashs'];
   for (const seed of seeds) {
     const d = dayDraw(seed, mashy, { day });
     assertDay(day, d.ids, mashy);

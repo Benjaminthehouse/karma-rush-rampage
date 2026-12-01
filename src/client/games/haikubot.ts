@@ -37,51 +37,40 @@ const WORD = ['NO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN'];
 const syllables = (line: string) =>
   line.split(' ').flatMap((word) => word.split('-').map((part, i, parts) => (i < parts.length - 1 ? `${part}-` : part)));
 
-export const create: GameFactory = ({ root, rng, level, me, good, bad, fx }) => {
+export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
   // Nobody can type every haiku; 1000 points means reaching the par syllable count:
-  // about five and a quarter clean taps a second on the first round, under six on the last,
-  // switching lines included (two thumbs manage about six; counted bursts are no faster).
-  const par = 42 + level;
+  // six clean taps a second on the first round, seven on the last.
+  const par = 48 + level * 2;
   const deck = shuffled(rng, HAIKUS);
   const filled = [0, 0, 0];
   let posted = 0;
   // A burst that runs a tap past the end of a haiku is swallowed, not buzzed.
   const GRACE = 280;
   let graceUntil = 0;
-  // A second thumb landing on a line just as it fills is a bounce, not a miscount: swallow it.
-  const BOUNCE = 90;
-  const fullAt = [-1e9, -1e9, -1e9];
 
-  // The scene: feed street at dusk. The little haiku robot stands at the top with its brush and
-  // its comment; below, a hanging paper scroll with three lines of 5, 7 and 5 boxes, one syllable
-  // painted per tap.
+  // The scene: a zen garden off feed street. The little haiku robot stands at the top with its
+  // brush; below, three rows of stones in the raked sand, 5, 7 and 5, one syllable painted per tap.
   const wrap = h('div', 'g-haikubot scene-street');
   const top = h('div', 'top');
   const painter = h('div', 'painter');
-  const bot = actor('automod', { px: 0.34 });
-  const brush = sprite('haikubot-brush', { px: 0.17 }, 'brush');
+  const bot = actor('automod', { px: 0.42 });
+  const brush = sprite('haikubot-brush', { px: 0.28 }, 'brush');
   painter.append(bot.el, brush);
   const sign = h('div', 'sign');
   const head = h('div', 'head');
   head.append(h('b', 'name', 'u/haiku_bot'), h('span', 'flair', 'BOT'));
-  // The bot's comment: the last haiku it posted, there to be read between bursts.
-  // Until the first post it says who called it.
-  const said = h('div', 'said');
-  const verses = [0, 1, 2].map(() => said.appendChild(h('div', 'verse')));
-  ['summoned by', `u/${me}`, 'writing...'].forEach((text, i) => (verses[i].textContent = text));
-  said.classList.add('waiting');
   // The comment's vote count is the syllable count: it climbs with every tap.
   const foot = h('div', 'foot');
   const votes = h('b', 'votes');
+  foot.append(arrow('up', '', 'orange', 0.13), votes);
   const tally = h('div', 'tally');
-  foot.append(arrow('up', '', 'red', 0.13), votes, tally);
-  sign.append(head, said, foot);
+  sign.append(head, foot, tally);
   top.append(painter, sign);
   const poem = h('div', 'poem');
   const lines = SIZES.map((size, i) => {
     const line = h('div', `line c-${COLOR[i]}`);
     const cells = Array.from({ length: size }, () => h('span', 'syl'));
-    line.append(...cells, sprite('check', { px: 0.12 }, 'tick'));
+    line.append(...cells);
     poem.append(line);
     return { line, cells };
   });
@@ -117,13 +106,6 @@ export const create: GameFactory = ({ root, rng, level, me, good, bad, fx }) => 
     lines[b].cells.forEach((cell) => cell.classList.remove('on'));
   }
 
-  // Post the finished haiku as the bot's comment, hyphens gone, until the next one replaces it.
-  function postComment(haiku: string[]) {
-    haiku.forEach((text, i) => (verses[i].textContent = text.replace(/-/g, '')));
-    said.classList.remove('waiting');
-    pulse(said, 'pop-in');
-  }
-
   function deal() {
     const haiku = deck[posted % deck.length];
     lines.forEach((l, b) => {
@@ -150,12 +132,11 @@ export const create: GameFactory = ({ root, rng, level, me, good, bad, fx }) => 
       }
       const { line, cells } = lines[b];
       if (b < now) {
-        if (t - fullAt[b] < BOUNCE) return;
         // One syllable too many on a finished line: the whole line falls off.
         wipe(b);
         refresh();
         jolt(line, 'spill');
-        face('sad', t, 450);
+        face('angry', t, 450);
         pulse(bot.el, 'shake');
         bad(line, 'BAD BOT');
         return;
@@ -171,7 +152,6 @@ export const create: GameFactory = ({ root, rng, level, me, good, bad, fx }) => 
       }
       if (b === 2) {
         // The last line can only be typed once the first two are full: post it.
-        postComment(deck[posted % deck.length]);
         posted++;
         graceUntil = t + GRACE;
         fx.pop(poem, 'GOOD BOT!', 'gold');
@@ -179,19 +159,16 @@ export const create: GameFactory = ({ root, rng, level, me, good, bad, fx }) => 
         fx.flash('gold');
         fx.sound('coin');
         face('happy', t, 500);
-        pulse(bot.el, 'bump');
         deal();
         pulse(tally, 'bump');
         return;
       }
       line.classList.add('full');
-      fullAt[b] = t;
       refresh();
       fx.pop(line, `${WORD[SIZES[b]]}!`, COLOR[b]);
       fx.burst(line, COLOR[b], 10);
       fx.sound('ding');
       face('happy', t, 350);
-      pulse(bot.el, 'bump');
     },
     tick(t) {
       if (!calm && t >= moodUntil) {

@@ -7,6 +7,6 @@ export default defineGame({
   how: 'Each button hoses its own bin. Every fire out scores, more if fast. Never hose a calm one.',
   labels: ['HOSE', 'HOSE', 'HOSE'],
   duration: 7000,
-  kind: 'react',
+  kind: 'mash',
   think: 330,
 });

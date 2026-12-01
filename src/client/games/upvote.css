@@ -1,52 +1,15 @@
 .g-upvote { justify-content: flex-start !important; padding: 0 !important; gap: 0 !important; align-items: stretch !important; }
-/* The banner: FRONT PAGE between two crowns, and at its right end how many posts have got there. */
 .g-upvote .goal { flex: none; display: flex; align-items: center; justify-content: center; gap: 0.5em; background: var(--gold); color: #0b1020; font-size: 1.25em; letter-spacing: 0.08em; padding: 0.3em 0; border-bottom: 0.2em solid #0b1020; box-shadow: 0 0.25em 0 #0b102033; }
-.g-upvote .tally { flex: none; margin-left: -0.25em; padding: 0 0.3em; line-height: 1.2; background: #0b1020; color: var(--gold); font-weight: 400; letter-spacing: 0.04em; }
 .g-upvote .shaft { flex: 1; min-height: 0; position: relative; overflow: hidden; container-type: size; background: #c75e4b; }
 /* The sky: 200x300 pixel art drawn at least two shafts tall (wider on desktop), centred, bottom first.
    Climbing slides it down by up to its height less one shaft, so the top of the climb shows space. */
 .g-upvote .sky { --climb: 0; position: absolute; left: 50%; bottom: 0; height: max(200cqh, 150cqw); aspect-ratio: 2 / 3; background: url('../kit/art/upvote-bg.png') center / 100% 100% no-repeat; image-rendering: pixelated; transform: translate(-50%, calc(var(--climb) * (100% - 100cqh))); transition: transform 0.16s cubic-bezier(0.3, 1.5, 0.5, 1); will-change: transform; }
 .g-upvote .sky.drop { transition-duration: 0.32s; transition-timing-function: cubic-bezier(0.5, 0, 0.3, 1); }
-/* The post rides from the bottom of the shaft (climb 0) to just under the banner (climb 1).
-   The rail is as tall as the shaft, so a percentage of its own height is a percentage of the climb;
-   11em is the lift (tag, card, the gap under it) and a little air under the banner. */
-.g-upvote .rail { --climb: 0; position: absolute; inset: 0; pointer-events: none; transform: translateY(calc(var(--climb) * -1 * (100% - 11em))); transition: transform 0.12s cubic-bezier(0.3, 1.7, 0.5, 1); will-change: transform; }
-/* The post's colour is also its place: the vote arrow, its rank tag and the smoke that lifts it
-   all stand over the pad that works it (red left, green middle, blue right), so a tap on the
-   arrow itself is the right press. The tag sits on the card's dark ring like a tab. */
-.g-upvote .lift { --at: 1; --text: 2; --who: 3; --cols: 4.4em minmax(0, 1fr) auto; position: absolute; left: 1em; right: 1em; bottom: 1.7em; display: flex; flex-direction: column; align-items: flex-start; gap: 0.6em; }
-.g-upvote .lift.c-green { --who: 1; --at: 2; --text: 3; --cols: minmax(0, 1fr) 4.4em minmax(0, 1fr); align-items: center; }
-.g-upvote .lift.c-blue { --who: 1; --text: 2; --at: 3; --cols: auto minmax(0, 1fr) 4.4em; align-items: flex-end; }
-/* The card: a white post, a ring in the button's colour, and a dark ring so a blue post shows on a blue sky. */
-.g-upvote .lift .rx-post { width: 100%; min-height: 7.4em; display: grid; grid-template-columns: var(--cols); grid-template-rows: 1fr auto auto auto 1fr; box-shadow: 0 -0.22em 0 0 #0b1020, 0 0.22em 0 0 #0b1020, -0.22em 0 0 0 #0b1020, 0.22em 0 0 0 #0b1020, 0 0 0 0.5em var(--c), 0 0 0 0.72em #0b1020, 0.3em 0.7em 0 0.72em #0b102044; }
-.g-upvote .lift .rx-rail { grid-column: var(--at); grid-row: 1 / -1; min-width: 0; }
-.g-upvote .lift.c-green .rx-rail { border-left: 0.2em solid #0b1020; }
-.g-upvote .lift.c-blue .rx-rail { border-left: 0.2em solid #0b1020; border-right: 0; }
-.g-upvote .lift .rx-body { display: contents; }
-.g-upvote .lift .rx-meta { grid-column: var(--text); grid-row: 2; margin: 0 0.4em 0 0.55em; }
-.g-upvote .lift .rx-title { grid-column: var(--text); grid-row: 3; margin: 0.2em 0.4em 0.25em 0.55em; font-size: 1.05em; text-align: left; }
-.g-upvote .lift .rx-bar { grid-column: var(--text); grid-row: 4; margin: 0 0.4em 0 0.55em; }
-/* In the middle layout the title has a third of the card: four short lines and no counters. */
-.g-upvote .lift.c-green .rx-title { font-size: 1em; }
-.g-upvote .lift.c-green .rx-bar { display: none; }
-/* On a wide stage the card is long and the title has a line to itself: letter it bigger. */
-@container (min-width: 30em) { .g-upvote .lift .rx-title, .g-upvote .lift.c-green .rx-title { font-size: 1.5em; } }
-/* OP, with the player's name on a plate under the chin. The block is as wide as the face whatever
-   the name, so every player gets the same card; a long name takes two lines. */
-.g-upvote .who { grid-column: var(--who); grid-row: 1 / -1; align-self: center; justify-self: center; display: flex; flex-direction: column; align-items: center; width: 5.12em; margin: 0 0.4em; }
-.g-upvote .who .plate { position: relative; max-width: 100%; margin-top: -0.35em; padding: 0 0.35em; background: #0b1020; color: #ffffff; font-size: 0.7em; line-height: 1.3; text-align: center; overflow-wrap: anywhere; }
-/* Every hop is stepped and moves whole art pixels, never a soft scale: OP four of its pixels when the
-   post lands, the arrow three of its own on every press (up to the card's edge, not into the tag
-   above it), the crowns and the count two at the front page. */
-.g-upvote .who .actor.hop { animation: g-upvote-hop 0.28s steps(2); }
-@keyframes g-upvote-hop { 50% { transform: translateY(-0.488em); } }
-.g-upvote .lift .rx-up.bump { animation: g-upvote-pump 0.12s steps(3); }
-@keyframes g-upvote-pump { 50% { transform: translateY(-0.45em); } }
-.g-upvote .goal .bump { animation: g-upvote-nod 0.16s steps(2); }
-@keyframes g-upvote-nod { 50% { transform: translateY(-0.22em); } }
+/* The post rides from the bottom of the shaft (climb 0) to just under the banner (climb 1). */
+/* The rail is as tall as the shaft, so a percentage of its own height is a percentage of the climb. */
+.g-upvote .rail { --climb: 0; position: absolute; inset: 0; pointer-events: none; transform: translateY(calc(var(--climb) * -1 * (100% - 10.4em))); transition: transform 0.12s cubic-bezier(0.3, 1.7, 0.5, 1); will-change: transform; }
+.g-upvote .lift { position: absolute; left: 0.9em; right: 0.9em; bottom: 1.4em; display: flex; flex-direction: column; align-items: flex-start; gap: 0.45em; }
+.g-upvote .lift .rx-post { width: 100%; min-height: 6em; box-shadow: 0 -0.22em 0 0 #0b1020, 0 0.22em 0 0 #0b1020, -0.22em 0 0 0 #0b1020, 0.22em 0 0 0 #0b1020, 0 0 0 0.5em var(--c), 0.5em 0.9em 0 0 #0b102044; }
 .g-upvote .tag { display: flex; align-items: center; gap: 0.5em; background: #0b1020; color: var(--gold); font-size: 0.9em; padding: 0.15em 0.5em; }
-.g-upvote .pad-dots i { background: #ffffff40; }
-.g-upvote .pad-dots i.on { background: var(--c); }
-.g-upvote .puff { position: absolute; left: 2.2em; bottom: -0.6em; width: 0; height: 0; }
-.g-upvote .lift.c-green .puff { left: 50%; }
-.g-upvote .lift.c-blue .puff { left: auto; right: 2.2em; }
+.g-upvote .puff { position: absolute; left: 50%; bottom: -0.6em; width: 0; height: 0; }
+.g-upvote .tally { position: absolute; left: 0; right: 0; bottom: 0.15em; text-align: center; font-size: 0.75em; color: #fdeee2; text-shadow: 0.08em 0.08em 0 #0b1020; pointer-events: none; }

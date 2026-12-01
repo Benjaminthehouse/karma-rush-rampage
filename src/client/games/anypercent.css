@@ -2,7 +2,7 @@
 
 /* Speedrun overlay: category, timer and split, over a bar where gold is you and the white tick is record pace. */
 .g-anypercent .hud { position: relative; z-index: 2; align-self: stretch; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.3em 0.6em; padding: 0.4em 0.7em 0.55em; background: #0b1020; color: var(--ink); box-shadow: 0 0.3em 0 #0b102055; }
-.g-anypercent .cat { grid-column: 1 / -1; font-size: 0.95em; letter-spacing: 0.08em; color: var(--gold); }
+.g-anypercent .cat { grid-column: 1 / -1; font-size: 0.75em; letter-spacing: 0.08em; color: var(--gold); }
 .g-anypercent .clock { font-size: 2.2em; line-height: 0.9; font-variant-numeric: tabular-nums; }
 .g-anypercent .clock.wr { color: var(--gold); }
 .g-anypercent .split { font-size: 1.4em; line-height: 1; padding: 0.15em 0.4em; background: var(--purple); color: #0b1020; font-variant-numeric: tabular-nums; }
@@ -66,9 +66,6 @@
 .g-anypercent .cue { position: absolute; left: calc(var(--tile) * (var(--me) + 0.5)); bottom: calc(var(--floor) + 6.3em); margin-left: -1.2em; opacity: 0; }
 .g-anypercent .scene.go .cue { opacity: 1; animation: g-anypercent-bob 0.18s steps(2) infinite alternate; }
 .g-anypercent .callout { position: absolute; left: 50%; bottom: calc(var(--floor) + 6.8em); }
-/* "BLUE SHOE!": the shoe that is due, on a plate in that shoe's button colour. */
-.g-anypercent .due { display: none; position: absolute; z-index: 1; right: 5%; bottom: calc(var(--floor) + 18cqh); font-size: clamp(1.1em, 5cqh, 1.35em); white-space: nowrap; padding: 0.15em 0.45em; background: var(--c); color: #0b1020; box-shadow: 0 0 0 0.15em #0b1020, 0.25em 0.3em 0 #0b102066; }
-.g-anypercent .due.on { display: block; }
 
 .g-anypercent .chat { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 0.55em; min-height: 1.7em; margin-bottom: 0.7em; }
-.g-anypercent .line { display: flex; align-items: center; gap: 0.35em; font-size: 0.8em; white-space: nowrap; padding: 0.15em 0.5em 0.15em 0.35em; background: #fff; color: #0b1020; box-shadow: 0 0 0 0.16em #0b1020, 0.3em 0.4em 0 #0b102066; }
+.g-anypercent .line { font-size: 0.8em; white-space: nowrap; padding: 0.15em 0.5em; background: #fff; color: #0b1020; box-shadow: 0 0 0 0.16em #0b1020, 0.3em 0.4em 0 #0b102066; }

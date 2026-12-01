@@ -284,18 +284,11 @@ export function clampScore(n: unknown): number {
   return Number.isFinite(v) ? Math.max(0, Math.min(MAX_ROUND_SCORE, v)) : 0;
 }
 
-/**
- * The house rivals, client and server alike: three of the cast, each drawn as itself and
- * always tagged "bot". Their seeded scores hang off `name`, so renaming one changes them.
- */
 const BOTS = [
-  { name: 'The Lurker', who: 'lurker', skill: 0.42 },
-  { name: 'The NPC', who: 'npc', skill: 0.6 },
-  { name: 'AutoMod', who: 'automod', skill: 0.76 },
-] as const;
-
-/** Which cast member plays a house bot, by its name (undefined for anyone else). */
-export const botCast = (name: string): (typeof BOTS)[number]['who'] | undefined => BOTS.find((b) => b.name === name)?.who;
+  { name: 'LurkerBot', skill: 0.42 },
+  { name: 'MashBot', skill: 0.6 },
+  { name: 'KarmaBot', skill: 0.76 },
+];
 
 /** House bots: stand-in rivals with seeded scores, always labelled as bots in the UI. */
 export function botRounds(seed: string): { name: string; rounds: number[] }[] {

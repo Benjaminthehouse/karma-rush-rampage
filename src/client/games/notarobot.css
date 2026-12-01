@@ -1,39 +1,29 @@
-/* The scene, bottom to top: the verification window, and on its top edge AutoMod with its speech bubble. */
-.g-notarobot { justify-content: flex-end !important; gap: 0.5em !important; padding: 0.6em 0.7em 0.8em !important; color: #0b1020; }
-.g-notarobot .guard { flex: none; width: min(100%, 22em); display: flex; align-items: flex-end; justify-content: center; gap: 0.8em; margin-bottom: -0.28em; }
-/* AutoMod's head takes the height the window leaves, up to 6.5em wide: its pixels then match the tile pictures'. */
-.g-notarobot .guard .actor { font-size: 1.05em; font-size: clamp(1.05em, calc((100cqh - 18.7em) / 3.91), 1.625em); }
-.g-notarobot.scene-danger .guard .actor { animation: g-notarobot-glare 0.12s steps(2) infinite; }
+/* The scene, top to bottom: the checkpoint robot and its speech bubble, then the verification window. */
+.g-notarobot { justify-content: space-between !important; gap: 0.5em !important; padding: 0.6em 0.7em 0.8em !important; color: #0b1020; }
+.g-notarobot .guard { flex: 1 1 auto; min-height: 4.2em; width: min(100%, 22em); display: flex; align-items: center; justify-content: center; gap: 0.8em; }
+/* The robot grows into whatever height the window leaves it: small on desktop, big on a tall phone. */
+.g-notarobot .guard .person { font-size: clamp(1em, (100cqh - 19.5em) / 4.2, 2em); filter: drop-shadow(0.14em 0.2em 0 #0b102088); }
+.g-notarobot.scene-danger .guard .person { animation: g-notarobot-glare 0.12s steps(2) infinite; }
 @keyframes g-notarobot-glare { 50% { transform: translateX(0.14em); } }
-.g-notarobot .bubble { position: relative; flex: 0 1 12.5em; min-width: 0; min-height: 2.9em; display: flex; align-items: center; margin-bottom: 0.7em; padding: 0.25em 0.6em; background: #fff; font-size: 0.9em; line-height: 1.1; overflow-wrap: anywhere; box-shadow: 0 0 0 0.2em #0b1020, 0.45em 0.55em 0 0 #0b102066; }
+.g-notarobot .bubble { position: relative; flex: 0 1 12.5em; min-width: 0; min-height: 2.9em; display: flex; align-items: center; padding: 0.25em 0.6em; background: #fff; font-size: 0.9em; line-height: 1.1; box-shadow: 0 0 0 0.2em #0b1020, 0.45em 0.55em 0 0 #0b102066; }
 .g-notarobot .bubble::before { content: ''; position: absolute; left: -0.6em; top: 50%; width: 0.45em; height: 0.5em; margin-top: -0.25em; background: inherit; box-shadow: 0 -0.2em 0 0 #0b1020, 0 0.2em 0 0 #0b1020, -0.2em 0 0 0 #0b1020; }
-
-/* The gantry sign hangs from the top of the stage once a tall phone has room for it under the full-height tiles; until then it is folded to no height. */
-.g-notarobot .sign { position: absolute; top: 0; left: 0; right: 0; width: min(100% - 1.4em, 22em); height: 4em; max-height: 0; max-height: clamp(0em, calc((100cqh - 31.2em) * 99), 4em); margin: 0 auto; overflow: hidden; }
-.g-notarobot .sign::before, .g-notarobot .sign::after { content: ''; position: absolute; top: 0; left: 2.2em; width: 0.4em; height: 0.8em; background: #0b1020; }
-.g-notarobot .sign::after { left: auto; right: 2.2em; }
-.g-notarobot .board { height: 2.9em; margin-top: 0.7em; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 2em; line-height: 1; color: var(--ink); background: linear-gradient(90deg, var(--gold) 0 0.4em, #0b1020 0 0.8em, var(--gold) 0 1.2em, #0b1020 0) left / 1.6em 100% no-repeat, linear-gradient(270deg, var(--gold) 0 0.4em, #0b1020 0 0.8em, var(--gold) 0 1.2em, #0b1020 0) right / 1.6em 100% no-repeat, #0b1020; box-shadow: 0 0.35em 0 0 #0b102066; }
-.g-notarobot .board b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9em; font-weight: 400; }
-.g-notarobot .board span { font-size: 1.3em; letter-spacing: 0.06em; color: var(--gold); }
+.g-notarobot.scene-danger .bubble { background: #ffd9dc; }
 
 /* The window. --grain is how noisy the tile pictures are. */
 .g-notarobot .panel { --grain: 0.05; flex: none; width: min(100%, 22em); display: flex; flex-direction: column; gap: 0.45em; padding: 0.45em; background: #f4f6ff; box-shadow: 0 0 0 0.22em #0b1020, 0.5em 0.6em 0 0 #0b102088; }
 .g-notarobot .head { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; padding: 0.3em 0.5em 0.35em 0.65em; background: #0b1020; color: var(--ink); }
 .g-notarobot .ask { display: flex; flex-direction: column; min-width: 0; }
-.g-notarobot .ask span { font-size: 0.8em; line-height: 1.1; font-weight: 500; color: #a8b1d6; }
+.g-notarobot .ask span { font-size: 0.72em; font-weight: 500; color: #a8b1d6; }
 .g-notarobot .ask b { font-size: 1.3em; line-height: 1.05; letter-spacing: 0.02em; }
-.g-notarobot .head.oops { background: var(--red); color: #0b1020; }
-.g-notarobot .head.oops .ask span { color: #0b1020; }
 .g-notarobot .sample { box-shadow: 0 0 0 0.22em #cfe0f7; background-color: #cfe0f7; margin-right: 0.25em; }
 
-/* One tile per button, standing on a stripe of the button's colour. Once AutoMod is full size a taller phone gives its spare height to the tiles: up to 11em, then (the sign hung) on to 13em. */
-.g-notarobot .strip { height: 9em; height: max(9em, min(100cqh - 16.1em, 11em), min(100cqh - 20.2em, 13em)); display: flex; gap: 0.55em; padding: 0.16em; }
+/* One tile per button, standing on a stripe of the button's colour. */
+.g-notarobot .strip { height: 9em; display: flex; gap: 0.55em; padding: 0.16em; }
 .g-notarobot .strip.deal { animation: g-notarobot-deal 0.14s steps(3); }
 @keyframes g-notarobot-deal { from { transform: translateY(-0.5em); opacity: 0.3; } }
-.g-notarobot .tile { container-type: size; position: relative; flex: 1; min-width: 0; overflow: hidden; background: linear-gradient(#cfe0f7 78%, #a7b2c8 0); border-bottom: 0.55em solid var(--c); box-shadow: 0 0 0 0.16em #0b1020; }
+.g-notarobot .tile { position: relative; flex: 1; min-width: 0; overflow: hidden; background: linear-gradient(#cfe0f7 78%, #a7b2c8 0); border-bottom: 0.55em solid var(--c); box-shadow: 0 0 0 0.16em #0b1020; }
 .g-notarobot .tile::after { content: ''; position: absolute; inset: 0; opacity: var(--grain); background: repeating-conic-gradient(#000 0 25%, #0000 0 50%) 0 0 / 0.32em 0.32em, repeating-conic-gradient(#fff 0 25%, #0000 0 50%) 0.16em 0 / 0.64em 0.32em; }
-/* A picture grows a little with its tile (100cqh is the tile's height here), as far as the tile's width lets it. */
-.g-notarobot .pic { --dx: 0em; --dy: 0em; font-size: 1em; font-size: clamp(1em, calc(100cqh / 8.13), 1.1em); position: absolute; left: 50%; bottom: 0.3em; transform: translate(calc(-50% + var(--dx)), var(--dy)); }
+.g-notarobot .pic { --dx: 0em; --dy: 0em; position: absolute; left: 50%; bottom: 0.3em; transform: translate(calc(-50% + var(--dx)), var(--dy)); }
 .g-notarobot .tick, .g-notarobot .cross { position: absolute; z-index: 1; display: none; }
 /* Ticked: a gold frame and a gold tick on a dark badge. */
 .g-notarobot .ok::before { content: ''; position: absolute; inset: 0; z-index: 1; border: 0.3em solid var(--gold); }

@@ -4,7 +4,7 @@ export default defineGame({
   id: 'upvote',
   title: 'Upvote Crisis',
   shout: 'MASH THE ARROW’S COLOUR!',
-  how: 'Mash the button under the arrow. The wrong one drags your post down.',
+  how: 'Pump the post up to the front page. The wrong colour drags it down.',
   labels: ['UPVOTE', 'UPVOTE', 'UPVOTE'],
   duration: 7000,
   kind: 'mash',

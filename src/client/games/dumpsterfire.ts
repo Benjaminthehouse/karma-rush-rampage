@@ -56,8 +56,6 @@ const FLARE = 78; // a hot take lights a calm thread this high: three sprays
 const GROW = 4; // a fire nobody hoses keeps growing, % per second: a fourth spray after two seconds
 const GRACE = 600; // ms after a fire goes out in which more sprays are only steam
 const ABUSE = 30; // points a spray on a calm thread costs
-const LAST = 1300; // no hot take lands this close to the end
-const SIGN = 0.16; // the sign's flames and ticks, near the art-pixel size of the bins
 /** Points for putting a fire out: 100 if it was out within `fast` ms of lighting, sliding to 30 by `slow`. */
 const awardFor = (fast: number, slow: number) => (burnMs: number) =>
   Math.round(100 - 70 * Math.min(1, Math.max(0, (burnMs - fast) / (slow - fast))));
@@ -69,11 +67,9 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
   // The round opens with all three smouldering: one spray each.
   const heat = [0, 1, 2].map(() => 51 + rng() * 4);
   // Then hot takes land in one thread at a time, never the same thread twice running.
-  // None lands in the last 1.3 s: a person needs about that long to see a new fire and
-  // hose it three times, and every fire counts towards par.
   const flares: { at: number; lane: Btn; take: string }[] = [];
   let prev = -1;
-  for (let at = 1300 - level * 50; at < duration - LAST; at += randInt(rng, 1200, 1450) - level * 70) {
+  for (let at = 1300 - level * 50; at < duration; at += randInt(rng, 1200, 1450) - level * 70) {
     let lane = randBtn(rng);
     while (lane === prev) lane = randBtn(rng);
     prev = lane;
@@ -88,8 +84,8 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
   const wrap = h('div', 'g-dumpsterfire scene-night');
   const sign = h('div', 'sign');
   const signText = h('b', '', 'DUMPSTER FIRE!');
-  const signL = sprite('flame1', { px: SIGN });
-  const signR = sprite('flame2', { px: SIGN });
+  const signL = sprite('flame1', { px: 0.13 });
+  const signR = sprite('flame2', { px: 0.13 });
   sign.append(signL, signText, signR);
   // Spare height on a tall phone is sky: the moon over a flame war, a cloud once it is civil.
   const sky = h('div', 'sky');
@@ -97,8 +93,8 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
   sky.append(orb);
   const row = h('div', 'lanes');
   // The mod bear (shared art): dozing while all is civil, furious while anything burns,
-  // pleased for a moment when a fire goes out, one eye open just after a needless spray.
-  const bear = actor('modbear', { mood: 'angry', px: 0.32 });
+  // one eye open just after a needless spray.
+  const bear = actor('modbear', { mood: 'angry', px: 0.2125 });
   const mod = bear.el;
   let mood = 'angry';
   const lanes = ([0, 1, 2] as Btn[]).map((i) => {
@@ -110,7 +106,7 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
     const tip = h('i', 'tip');
     flame.append(fire, tip);
     const jet = h('i', 'jet');
-    const bin = sprite('dumpsterfire-bin', { tone: COLOR[i], px: 0.4 }, 'bin');
+    const bin = sprite('dumpsterfire-bin', { tone: COLOR[i], px: 0.3 }, 'bin');
     pit.append(flame, jet, bin);
     const note = h('div', 'take');
     const text = h('span', '', take());
@@ -138,7 +134,6 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
   let points = 0;
   let out = 0;
   let smugUntil = 0;
-  let gladUntil = 0;
   let frame = -1;
 
   const over = (i: number) => heat[i] >= LINE;
@@ -194,7 +189,6 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
           const won = award(t - l.litAt);
           points += won;
           out++;
-          gladUntil = t + 450;
           good(l.bin, `+${won}`);
           fx.sound(won >= 90 ? 'coin' : 'whoosh');
           if (won >= 90) fx.burst(l.bin, 'gold', 14);
@@ -237,23 +231,20 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
       if (now !== calm) {
         calm = now;
         signText.textContent = calm ? 'ALL CIVIL :)' : 'DUMPSTER FIRE!';
-        setSprite(signL, calm ? 'check' : 'flame1', { px: SIGN });
-        setSprite(signR, calm ? 'check' : 'flame2', { px: SIGN });
+        setSprite(signL, calm ? 'check' : 'flame1', { px: 0.13 });
+        setSprite(signR, calm ? 'check' : 'flame2', { px: 0.13 });
         setSprite(orb, calm ? 'cloud' : 'moon', { px: 0.3 });
-        // The night sky stays all round: calm shows on the sign, the cloud and the
-        // sleeping mod. Only the last fire of the round gets the flash and the words,
-        // which rise from the meter, clear of the sign and the mod's face.
         wrap.classList.toggle('calm', calm);
+        wrap.classList.toggle('scene-sky', calm);
+        wrap.classList.toggle('scene-night', !calm);
         if (calm) {
+          fx.pop(null, 'UNDER CONTROL!', 'green');
           fx.burst(sign, 'green', 16);
+          fx.flash('green');
           fx.sound('ding');
-          if (next >= flares.length) {
-            fx.flash('green');
-            fx.pop(hud, 'UNDER CONTROL!', 'green');
-          }
         }
       }
-      const m = t < smugUntil ? 'peep' : t < gladUntil ? 'happy' : calm ? 'sleep' : 'angry';
+      const m = t < smugUntil ? 'peep' : calm ? 'sleep' : 'angry';
       if (m !== mood) {
         mood = m;
         bear.mood(m);

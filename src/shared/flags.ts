@@ -10,7 +10,7 @@ export const FLAGS = {
   /** Freezing a solo run when the app goes to the background, and resuming on return. */
   pause: true,
   /** Opening straight on GET READY when today's run is unplayed, not on the menu. */
-  straightIn: true,
+  straightIn: false,
   /** Showing the frozen scene behind each round's instructions. */
   scenePreview: false,
   /** On the always-on post: a run dealt before 00:00 UTC and handed in after it counts for the day it was dealt. */
