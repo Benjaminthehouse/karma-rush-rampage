@@ -48,7 +48,8 @@ its nine options usually include several usable expressions of the same characte
 The cast's look is Japanese-cute: a round squishy head, big sparkly eyes set low and wide,
 a tiny mouth, blush cheeks, flat colour with almost no shading, black outline. The owner
 found the earlier, more detailed faces "too illustrative". OP the cat (it has a leaf
-sprout) is the style reference for anything new. All of one character's faces share one
+sprout, tabby stripes on the forehead and whiskers, so nobody takes it for a famous yellow
+mascot) is the style reference for anything new. All of one character's faces share one
 canvas size, because each is stretched to the same box.
 If a request times out, its results are usually saved anyway: find them with `list_assets`,
 and fetch each with the free `snap_to_palette` (`max_colors: 256`), since the media host is
