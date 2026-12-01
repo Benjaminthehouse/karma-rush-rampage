@@ -584,6 +584,18 @@ body.fx-low .ui .choice.primary, body.fx-low .ui .choice.primary::before { anima
 @media (prefers-reduced-motion: reduce) {
   .ui .choice.primary, .ui .choice.primary::before { animation: none; }
 }
+/* The pad under that row beats with it: it swells, and a glow in its colour comes and goes.
+   Only transform and opacity move, so a phone never repaints the pad. A press stops the beat
+   so the pad can travel down as usual. */
+#pads .pad.beckon { animation: pad-beckon 1.1s ease-in-out infinite; }
+#pads .pad.beckon::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; box-shadow: 0 0 1.5rem 0.4rem var(--c); animation: pad-beckon-glow 1.1s ease-in-out infinite; }
+@keyframes pad-beckon { 50% { transform: scale(1.05); } }
+@keyframes pad-beckon-glow { 50% { opacity: 0.8; } }
+#pads .pad.beckon.down, #pads .pad.beckon.down::before { animation: none; }
+body.fx-low #pads .pad.beckon, body.fx-low #pads .pad.beckon::before { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  #pads .pad.beckon, #pads .pad.beckon::before { animation: none; }
+}
 
 /* ---------- the title cards: arrows that fit into each other ----------
    Up arrows and down arrows tile the card exactly: the space between the up arrows IS the

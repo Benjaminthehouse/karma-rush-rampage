@@ -64,13 +64,14 @@ function setPads(labels: [string, string, string], actions?: ((() => void) | nul
   padEls.forEach((el, i) => {
     el.querySelector('span')!.textContent = labels[i];
     el.classList.toggle('idle', screen !== 'play' && !actions?.[i]);
+    el.classList.remove('beckon');
   });
   padActions = actions ?? [null, null, null];
 }
 
 const held = [false, false, false];
 /** Shown on the menu so a tester can tell which build they are looking at. */
-const BUILD = 94;
+const BUILD = 95;
 let dayLine = '';
 /** The menu's status line, with the audio state so "no sound" can be told apart by cause. */
 function paintStatus() {
@@ -301,6 +302,8 @@ function menu() {
   rush?.classList.toggle('primary', !played);
   rush?.classList.toggle('done', played);
   document.querySelector('.choice[data-pad="0"]')?.classList.toggle('primary', played);
+  // The pad under the row to press beats with it: RUSH! until it is played, then PRACTICE.
+  padEls[played ? 0 : 1].classList.add('beckon');
 }
 
 /** The line under the Rush card: what is at stake, or the score and when the next Rush starts. */
