@@ -1,0 +1,16 @@
+// One switch per risky feature, so anything that has not been confirmed on a real phone
+// inside the Reddit app can be turned off in one line without a revert.
+export const FLAGS = {
+  /** Team Red, Green, Blue: the three-way bar, the team line on the result, the team flair. */
+  teams: true,
+  /** The app's own comments when a day closes and opens (podium, link to today, question). */
+  rolloverComments: true,
+  /** Stickying today's post and unstickying yesterday's. */
+  rolloverSticky: true,
+  /** Freezing a solo run when the app goes to the background, and resuming on return. */
+  pause: true,
+  /** Opening straight on GET READY when today's run is unplayed, not on the menu. */
+  straightIn: true,
+  /** Showing the frozen scene behind each round's instructions. */
+  scenePreview: false,
+} as const;
