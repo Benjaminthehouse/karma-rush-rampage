@@ -1,9 +1,12 @@
 import './anypercent.css';
 import { actor, dealer, defineSprite, h, pulse, randInt, ratio, setSprite, sprite, type GameFactory } from './common';
 
-const HYPE = ['clip that!', 'gold split', 'PB pace??', 'new strat', 'so clean', 'first try', 'is this TAS?', 'frame 1 hop', 'no reset!', 'cracked'];
-const SALT = ['run dead?', 'reset', 'F', 'choke', 'RIP splits', 'unlucky', 'back to menu', 'timer says no'];
-const GG = ['GG', 'GG WR', 'GGs', 'GG!!'];
+// The comment thread under the run: replies that cheer it on, mourn a face-plant, and pile in on a record.
+const HYPE = ['this.', 'take my upvote', 'saving this run', 'underrated hop', 'mods pin this', 'big if true', 'gold split!', 'is this TAS?', 'frame 1 hop', 'no reset!'];
+const SALT = ['F', 'RIP inbox', 'run dead?', 'RIP splits', 'reset', 'skill issue', 'downvoted', 'it was lag'];
+const GG = ['GG', 'GG WR', 'this.', 'GG!!'];
+/** The shoe that is due, by the shoe button that was just pressed twice: its words and its colour. */
+const OTHER = { 0: ['BLUE SHOE!', 'c-blue'], 2: ['RED SHOE!', 'c-red'] } as const;
 
 const VIEW = 9; // tiles across the scene
 const ME = 2; // the tile the runner stands on, counted from the left edge: far enough in for the hop's flip to stay on stage
@@ -131,7 +134,8 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
   runner.append(bob);
   const cue = sprite('anypercent-cue', { tone: 'green', px: FINE }, 'cue');
   const callout = h('i', 'callout'); // where the runner's mistakes are spelled out, clear of the edge
-  scene.append(clouds, lines, h('div', 'banner', 'NEW WORLD RECORD'), strip, ghost, shadow, runner, cue, callout);
+  const due = h('b', 'due'); // a plate in the due shoe's colour, after a stride on the wrong one
+  scene.append(clouds, lines, h('div', 'banner', 'FRONT PAGE! NEW WR'), strip, ghost, shadow, runner, cue, callout, due);
   const chat = h('div', 'chat');
   wrap.append(scene, hud, chat);
   root.append(wrap);
@@ -153,9 +157,9 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
   const ahead = (p: number) => traps.find((s) => s.at > p && s.at - p <= REACH);
 
   // The finish line is where a flawless runner (every hop from as far back as it works) gets with the par
-  // number of presses. The pace barely rises with level: later rounds are harder because the spikes crowd in,
-  // and every hop taken a stride late already costs a press, so a real record run needs about 8 a second.
-  const parPresses = Math.round((duration / 1000) * (7.2 + level * 0.05));
+  // number of presses: 6 a second, a little more with level, which two thumbs can reach. Later rounds are
+  // harder mostly because the spikes crowd in, and every hop taken a stride late costs a press of its own.
+  const parPresses = Math.round((duration / 1000) * (6 + level * 0.05));
   let finish = 0;
   for (let i = 0; i < parPresses; i++) finish = ahead(finish) ? ahead(finish)!.at + 1 : finish + 1;
   goal.style.left = `calc(var(--tile) * ${finish})`;
@@ -169,13 +173,20 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
   let lockedUntil = 0;
   let downUntil = 0;
   let wonAt = -1;
+  let dueUntil = 0;
   let heat = 0; // recent pace, 0..1: drives the speed lines
   let last = 0;
 
+  /** One reply in the thread: a little upvote and the words. */
+  const reply = (text: string) => {
+    const el = h('span', 'line pop-in');
+    el.append(sprite('up', { tone: 'gold', px: 0.1 }), h('b', '', text));
+    return el;
+  };
   function say(text: string) {
     if (wonAt >= 0) return; // the wall of GGs stays up
     if (chat.childElementCount >= 2) chat.firstElementChild!.remove();
-    chat.append(h('span', 'line pop-in', text));
+    chat.append(reply(text));
   }
   say('go go go');
 
@@ -222,6 +233,7 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
     press(b, t) {
       if (t < lockedUntil || pos >= TRACK - VIEW) return;
       const s = ahead(pos);
+      if (b !== foot) dueUntil = 0; // anything but the same wrong shoe again clears the plate
       if (b === 1) {
         foot = -1; // either leg may lead off after a hop, even a wasted one
         if (!s && wonAt < 0) {
@@ -250,7 +262,12 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
         if (b === foot) {
           who.mood('shock');
           act('shake');
-          bad(callout, 'OTHER FOOT');
+          // Name the shoe that is due, on a plate in its own colour, so one buzz teaches the rule.
+          bad(callout);
+          due.textContent = OTHER[b][0];
+          due.className = `due ${OTHER[b][1]}`;
+          pulse(due, 'pop-in');
+          dueUntil = t + 700;
           return;
         }
         foot = b;
@@ -280,7 +297,7 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
         scene.classList.add('won');
         clock.classList.add('wr');
         who.mood('happy');
-        chat.replaceChildren(...GG.map((text) => h('span', 'line pop-in', text)));
+        chat.replaceChildren(...GG.map(reply));
         fx.flash('gold');
         fx.burst(runner, 'gold', 40);
         fx.pop(runner, 'WR!!', 'gold');
@@ -313,6 +330,7 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
       ghost.style.display = wonAt < 0 && gap > 0.5 && gap < VIEW - 3.5 ? '' : 'none';
       ghost.style.left = `calc(var(--tile) * ${(gap + 0.5).toFixed(2)})`;
       runner.classList.toggle('down', t < downUntil);
+      due.classList.toggle('on', t < dueUntil);
       heat *= Math.exp((last - t) / 400);
       last = t;
       const pace = heat.toFixed(1);
