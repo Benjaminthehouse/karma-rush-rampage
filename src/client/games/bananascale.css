@@ -10,21 +10,25 @@
 .g-bananascale .title.count { font-size: 1.6em; min-height: 1.81em; color: #c98a10; font-variant-numeric: tabular-nums; }
 
 /* The backdrop paper is a size container: the thing is --h tall and each banana is exactly --h / --k. */
-.g-bananascale .scene { flex: 1 1 0; min-height: 8em; max-height: 17em; width: min(100%, 26em); position: relative; container-type: size; background: #fff7e0;
+.g-bananascale .scene { flex: 1 1 0; min-height: 8em; max-height: 17em; width: min(100%, 26em); position: relative; container-type: size; background: #7ee7ff;
   box-shadow: 0 0 0 0.2em #0b1020, 0.35em 0.4em 0 0.2em #0b102055; }
-/* A height chart down the left edge of the paper: ticks, no numbers. */
-.g-bananascale .rule { position: absolute; left: 0.3em; top: 0; bottom: 0; width: 0.9em; background: linear-gradient(90deg, #7c86b0 0 0.15em, #0000 0), linear-gradient(#7c86b0 0 0) 0 0 / 100% 0.15em no-repeat, linear-gradient(#7c86b0 0 0) 0 100% / 100% 0.15em no-repeat; }
-/* With the answer: one mark per banana, measured up from the floor. */
-.g-bananascale .pair.done .rule { background: linear-gradient(90deg, #7c86b0 0 0.15em, #0000 0), linear-gradient(#7c86b0 0 0) 0 0 / 100% 0.15em no-repeat, repeating-linear-gradient(to top, #7c86b0 0 0.15em, #0000 0.15em calc(var(--h) / var(--k))); }
-.g-bananascale .lamp { position: absolute; top: 0.3em; opacity: 0.85; }
+/* A tape measure down the left edge of the paper, out only with the answer: as tall as the
+   thing, one mark per banana measured up from the floor. */
+.g-bananascale .rule { position: absolute; left: 0.35em; bottom: 0; height: var(--h); width: 0.7em; opacity: 0; box-shadow: 0 0 0 0.15em #0b1020;
+  background: linear-gradient(#0b1020 0 0) 100% 0 / 60% 0.18em no-repeat, repeating-linear-gradient(to top, #0b1020 0 0.18em, #0000 0.18em calc(var(--h) / var(--k))) 100% 100% / 60% 100% no-repeat, var(--gold); }
+.g-bananascale .pair.done .rule { opacity: 1; }
+.g-bananascale .lamp { position: absolute; top: 0.3em; }
 .g-bananascale .lamp.left { left: 1.5em; }
 .g-bananascale .lamp.right { right: 0.3em; }
 /* The floor line doubles as the progress meter. */
-.g-bananascale .floor { --c: var(--gold); position: absolute; left: 0; bottom: 0; height: 0.4em; border-radius: 0; background: #c4cbe4; }
+.g-bananascale .floor { --c: var(--gold); position: absolute; left: 0; bottom: 0; height: 0.4em; border-radius: 0; background: #1c4fb8; }
 .g-bananascale .floor i { width: 100%; transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.12s ease-out; }
-/* As tall as fits: the thing, a 1em gap, one banana's width (a banana is --h / --k tall) and the ruler must all fit across. */
-.g-bananascale .pair { --h: min(92cqh - 0.4em, (100cqw - 3.2em) / (var(--ar) + var(--nar) / var(--k))); position: absolute; left: 0; right: 0; bottom: 0.4em; height: var(--h); display: flex; justify-content: center; align-items: flex-end; gap: 1em; padding-left: 1.2em; border-top: 0.12em dashed #0000; }
-.g-bananascale .pair.done { border-top-color: #c98a10; }
+/* As tall as fits: the thing, a 1em gap, one banana's width (a banana is --h / --k tall) and the tape must all fit across. */
+.g-bananascale .pair, .g-bananascale .topline { --h: min(92cqh - 0.4em, (100cqw - 3.2em) / (var(--ar) + var(--nar) / var(--k))); }
+.g-bananascale .pair { position: absolute; left: 0; right: 0; bottom: 0.4em; height: var(--h); display: flex; justify-content: center; align-items: flex-end; gap: 1em; padding-left: 1.2em; }
+/* With the answer: a level line across the paper at the top of the thing. */
+.g-bananascale .topline { position: absolute; left: 0; right: 0; bottom: calc(0.25em + var(--h)); border-top: 0.15em dashed #0b1020; opacity: 0; }
+.g-bananascale .topline.on { opacity: 1; }
 .g-bananascale .stack { flex: none; display: flex; flex-direction: column-reverse; }
 .g-bananascale .thing { flex: none; position: relative; }
 .g-bananascale .thing .art { display: block; height: var(--h); width: calc(var(--h) * var(--ar)); }
@@ -32,12 +36,16 @@
 .g-bananascale .nana { display: block; }
 .g-bananascale .stack .nana { height: calc(var(--h) / var(--k)); width: calc(var(--h) / var(--k) * var(--nar)); opacity: 0; }
 .g-bananascale .stack .nana:first-child { opacity: 1; }
-.g-bananascale .stack .nana.on { opacity: 1; animation: g-bananascale-drop 0.12s ease-out; }
-.g-bananascale .pair.spin .nana:last-child { animation: g-bananascale-spin 0.3s ease-out; }
+.g-bananascale .stack .nana.on { opacity: 1; animation: g-bananascale-drop 0.12s steps(2); }
+/* Right: the top banana does a flip in quarter turns, which keep its pixels square. */
+.g-bananascale .pair.spin .nana:last-child { animation: g-bananascale-spin 0.28s steps(4); }
 
-.g-bananascale .stamp { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%) rotate(-9deg); white-space: pre; text-align: center; line-height: 1.05; font-size: 1.2em; letter-spacing: 0.04em; padding: 0.2em 0.45em; background: #0b1020; color: var(--gold); box-shadow: 0 0 0 0.14em currentColor; opacity: 0; }
-.g-bananascale .stamp.on { opacity: 1; animation: g-bananascale-slam 0.16s ease-out; }
-.g-bananascale .stamp.no { color: #ff4b55; }
+/* The verdict: one big word stamped square on the thing. --n is the word's box width in its own
+   em, so beside a narrow thing the word shrinks to the thing's width. It sits centred, but never
+   past the thing's right edge, so it stays on the paper. */
+.g-bananascale .stamp { --n: 5.8; position: absolute; right: max(0em, 50% - var(--n) * 0.5em); top: 45%; width: calc(var(--n) * 1em); transform: translateY(-50%); white-space: nowrap; text-align: center; line-height: 1; font-size: clamp(1.3em, var(--h) * var(--ar) / var(--n), 1.8em); letter-spacing: 0.04em; padding: 0.18em 0 0.22em; background: #0b1020; color: var(--gold); box-shadow: 0 0 0 0.1em currentColor, 0 0 0 0.2em #0b1020; opacity: 0; }
+.g-bananascale .stamp.on { opacity: 1; animation: g-bananascale-slam 0.12s steps(2); }
+.g-bananascale .stamp.no { --n: 3.2; color: #ff4b55; }
 
 /* The answers: three placards in the pad colours, standing on the counter. */
 .g-bananascale .picks { flex: none; display: flex; gap: 0.6em; width: min(100%, 26em); }
@@ -47,6 +55,6 @@
 .g-bananascale .pick.no { opacity: 0.3; }
 .g-bananascale .pick.yes { box-shadow: 0 0 0 0.18em #0b1020, 0 0 0 0.4em #fff, inset 0 -0.25em 0 var(--cd); }
 
-@keyframes g-bananascale-drop { from { transform: translateY(-50%) scale(1.25); opacity: 0; } }
+@keyframes g-bananascale-drop { from { transform: translateY(-50%); } }
 @keyframes g-bananascale-spin { to { transform: rotate(360deg); } }
-@keyframes g-bananascale-slam { from { transform: translate(-50%, -50%) rotate(-9deg) scale(1.3); opacity: 0; } }
+@keyframes g-bananascale-slam { from { transform: translateY(-50%) scale(1.6); } }
