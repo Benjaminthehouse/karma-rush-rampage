@@ -105,6 +105,8 @@ export function runMatch(o: {
     status: (round: number) => { ready: number; of: number; left: number };
   };
   onRound?: (rounds: number[]) => void;
+  /** Solo runs: during the countdown, before round 1, the red pad reads BACK and this leaves the run. */
+  onBack?: () => void;
 }): Match {
   const phases = timeline(o.lineup);
   const arena = $('arena');
@@ -527,7 +529,7 @@ export function runMatch(o: {
         lastCount = n;
         sfx.count(n);
         showCard('count', h('div', 'eyebrow', 'GET READY'), h('div', 'count', String(n)), versus());
-        o.setPads(['', '', '']);
+        o.setPads(o.onBack ? ['BACK', '', ''] : ['', '', '']);
         hud();
       }
       return;
@@ -675,6 +677,12 @@ export function runMatch(o: {
   }
 
   function input(kind: 'press' | 'release', b: Btn) {
+    // Until round 1 begins, a solo run can still be left: the red pad reads BACK.
+    if (kind === 'press' && b === 0 && o.onBack && !stopped && now() < 0) {
+      stop();
+      o.onBack();
+      return;
+    }
     down[b] = kind === 'press';
     const ph = phases[p];
     if (kind === 'press' && (o.paced || o.gate) && ph && answer(ph, b)) return;

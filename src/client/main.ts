@@ -70,7 +70,7 @@ function setPads(labels: [string, string, string], actions?: ((() => void) | nul
 
 const held = [false, false, false];
 /** Shown on the menu so a tester can tell which build they are looking at. */
-const BUILD = 93;
+const BUILD = 94;
 let dayLine = '';
 /** The menu's status line, with the audio state so "no sound" can be told apart by cause. */
 function paintStatus() {
@@ -436,6 +436,14 @@ async function solo(kind: 'daily' | 'practice', lineup: Round[], rivals: Rival[]
     autoplay: kind === 'practice' && params.has('autoplay') ? { press, release } : undefined,
     paced: !(kind === 'practice' && params.has('autoplay')),
     onRound: (done) => kind === 'daily' && track.round(done.length, lineup.length, lineup[done.length - 1].id, done[done.length - 1]),
+    // Pressed RUSH by mistake? The red pad says BACK until round 1 starts; nothing counts.
+    onBack:
+      kind === 'practice' && params.has('autoplay')
+        ? undefined
+        : () => {
+            match = null;
+            menu();
+          },
   });
   if (kind === 'daily') track.start();
   else track.did('practice_start');
