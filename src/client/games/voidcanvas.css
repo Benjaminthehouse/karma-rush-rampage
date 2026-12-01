@@ -92,3 +92,8 @@
 
 /* Tall phone stages have room to spare: everything a size up. */
 @container (max-aspect-ratio: 4/5) { .g-voidcanvas { font-size: 1.08em; } }
+
+/* Short phones: the race strip above the stage is taller now, so the note gives back a little height. */
+@media (max-height: 700px) {
+  .g-voidcanvas .g-note { min-height: 2.1em; padding: 0.4em 0.5em 0.35em; }
+}
