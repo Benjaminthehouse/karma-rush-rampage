@@ -47,13 +47,15 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
     const thing = h('span', 'thing', `${pick(rng, THINGS)}…`);
     const track = h('div', 'track');
     const fill = h('i');
+    const box = h('span', 'fill'); // the window the bar slides into, inside the track's frame
+    box.append(fill);
     const goal = h('b');
-    track.append(fill, goal);
+    track.append(box, goal);
     const pct = h('span', 'pct', '0%');
     screen.append(label, thing, track, pct);
     rowEl.append(screen, h('div', 'stand'));
     wall.append(rowEl);
-    return { rowEl, fill, pct, shown: '' };
+    return { rowEl, fill, pct, shown: '', step: 0 };
   });
   const room = h('div', 'room');
   const seat = h('div', 'seat');
@@ -86,7 +88,15 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
     pulse(seat, m === 'happy' ? 'bump' : 'shake');
   };
   let now = 0;
-  const setFill = (b: (typeof bars)[number], v: number) => (b.fill.style.transform = `scaleX(${Math.min(1, v)})`);
+  // The bar slides in from the left in whole steps, forty-eight to a track: a bar squeezed out of
+  // nothing starts life as a hairline that shimmers on a phone, and this one starts as a solid block.
+  const STEPS_ACROSS = 48;
+  const setFill = (b: (typeof bars)[number], v: number) => {
+    const step = Math.floor(Math.min(1, v) * STEPS_ACROSS);
+    if (step === b.step) return;
+    b.step = step;
+    b.fill.style.transform = `translateX(${((step / STEPS_ACROSS - 1) * 100).toFixed(3)}%)`;
+  };
   const setPct = (b: (typeof bars)[number], text: string) => {
     if (text === b.shown) return;
     b.shown = text;
