@@ -1,8 +1,8 @@
 // Rules check for src/server/core.ts on an in-memory store: `npm test`.
 import assert from 'node:assert/strict';
-import { getInit, partyBeat, partyReady, partyScore, partyStart, setAvatar, submitRun, type Store } from '../src/server/core';
-import { GAME_IDS, GAME_META, GO_MS, READY_WAIT, ROUNDS, TIMING, goTimes, lineupFor, matchLength, partyClock, roundsFromIds, timeline } from '../src/shared/daily';
-import { RUSH_POOL, rushNumber, teamOf, themeFor } from '../src/shared/schedule';
+import { getInit, markDealt, partyBeat, partyReady, partyScore, partyStart, postDay, postTitle, runDay, setAvatar, submitRun, type Store } from '../src/server/core';
+import { GAME_IDS, GAME_META, GO_MS, READY_WAIT, ROUNDS, TIMING, dayDraw, dayKey, goTimes, lineupFor, matchLength, partyClock, roundsFromIds, timeline } from '../src/shared/daily';
+import { FAMILY, FEATURED, NEVER_TOGETHER, PACKS, RUSH_POOL, THEMES, clash, familyOf, rushNumber, teamOf, themeFor, type FeaturedEntry } from '../src/shared/schedule';
 
 function memory(): Store {
   const hs = new Map<string, Map<string, string>>();
@@ -35,6 +35,35 @@ const d1 = '2026-11-19', d2 = '2026-11-20', d4 = '2026-11-22';
 assert.deepEqual(lineupFor(d1), lineupFor(d1));
 assert.notDeepEqual(lineupFor(d1).map((r) => r.seed), lineupFor(d2).map((r) => r.seed));
 assert.equal(new Set(lineupFor(d1).map((r) => r.id)).size, 5);
+
+// ---- the plain draw (no options) never moves: Live Party and Practice are dealt by it on
+// both sides. These line-ups were recorded before the daily draw got its own rules. The pools
+// are spelled out, so a game added to the catalogue or to RUSH_POOL later does not move them.
+{
+  const ALL_V1 = 'aitaverdict anypercent automodsays bananascale banevasion cakeday chartcrime commentchain controversial cookiewall copypasta crosspost deepfry dodge doomscroll dumpsterfire firstcomment flair fridaydeploy haikubot hypeballoon jackpot maincharacter microwave modmail modqueue ninetynine notarobot npccheck oddlystack peak poll popuppanic rant regenerate repostradar rugpull selfpromo servers settleit sideeye sixfingers slashs sortbynew sortbytop stonks tinypiano tothemoon upvote voidcanvas votemath worksonmine'.split(' ');
+  const POOL_V1 = 'aitaverdict anypercent automodsays bananascale cakeday chartcrime controversial copypasta crosspost deepfry dodge dumpsterfire firstcomment flair fridaydeploy haikubot hypeballoon jackpot maincharacter modmail modqueue notarobot npccheck oddlystack poll popuppanic regenerate repostradar rugpull selfpromo servers sideeye slashs sortbynew stonks tothemoon upvote voidcanvas worksonmine'.split(' ');
+  const PLAIN: [string, string[], [string, number][]][] = [
+    ['2026-11-19', ALL_V1, [['anypercent', 2144723448], ['jackpot', 2595066764], ['npccheck', 3618989884], ['rugpull', 2225728053], ['bananascale', 1576825108]]],
+    ['2026-11-19', POOL_V1, [['haikubot', 1243207820], ['hypeballoon', 559276637], ['anypercent', 699979582], ['bananascale', 1048779521], ['notarobot', 4093264297]]],
+    ['2026-12-08', ALL_V1, [['aitaverdict', 3192976298], ['crosspost', 2478477865], ['rugpull', 247501691], ['regenerate', 3901810501], ['cakeday', 2756866286]]],
+    ['2026-12-08', POOL_V1, [['dumpsterfire', 69628466], ['rugpull', 487463706], ['deepfry', 2521022007], ['chartcrime', 3408393693], ['notarobot', 246756968]]],
+    ['2026-12-25', ALL_V1, [['sideeye', 1806073377], ['voidcanvas', 1221934152], ['upvote', 3775938828], ['peak', 3607290075], ['poll', 3678461402]]],
+    ['2026-12-25', POOL_V1, [['jackpot', 1100852059], ['modmail', 749322757], ['sortbynew', 2415549782], ['modqueue', 1231921859], ['regenerate', 2477234349]]],
+    ['practice-k3x9', ALL_V1, [['rugpull', 3660616067], ['cookiewall', 3335489941], ['jackpot', 875187710], ['tothemoon', 160814170], ['repostradar', 1386769479]]],
+    ['practice-k3x9', POOL_V1, [['stonks', 3368151930], ['repostradar', 3625388728], ['popuppanic', 4061397245], ['controversial', 1517383206], ['servers', 1389122194]]],
+    ['t3_x-kf12oi', ALL_V1, [['commentchain', 3449655254], ['hypeballoon', 2189226536], ['haikubot', 682272965], ['aitaverdict', 865518723], ['tothemoon', 676841533]]],
+    ['t3_x-kf12oi', POOL_V1, [['sortbynew', 3131412421], ['aitaverdict', 882524073], ['dodge', 802214869], ['stonks', 962995575], ['flair', 2292775490]]],
+    ['a', ALL_V1, [['popuppanic', 2344802925], ['haikubot', 4241969246], ['aitaverdict', 1754633900], ['chartcrime', 1363437429], ['maincharacter', 4183278800]]],
+    ['a', POOL_V1, [['notarobot', 1785613508], ['controversial', 1106712822], ['voidcanvas', 1285048732], ['hypeballoon', 1886981458], ['aitaverdict', 3084026886]]],
+    ['x', ['upvote', 'deepfry', 'haikubot', 'modmail', 'servers', 'dodge'], [['servers', 896767163], ['dodge', 2593616391], ['deepfry', 1391832180], ['haikubot', 1156924653], ['upvote', 2486661088]]],
+    ['x', ['upvote', 'gone', 'dodge'], [['upvote', 216243612], ['dodge', 2593616391]]],
+  ];
+  for (const [seed, pool, want] of PLAIN) {
+    assert.deepEqual(lineupFor(seed, pool), want.map(([id, s], level) => ({ id, level, seed: s })), `the plain draw for "${seed}" has moved`);
+  }
+  assert.deepEqual(lineupFor('2026-12-08'), lineupFor('2026-12-08', GAME_IDS), 'no pool means every game');
+  console.log(`plain draw: ${PLAIN.length} recorded line-ups unchanged`);
+}
 
 // The Rush pool names only games that exist, and the daily draw never leaves it.
 for (const id of RUSH_POOL) assert.ok(GAME_META[id], `RUSH_POOL names a missing game: ${id}`);
@@ -219,6 +248,299 @@ assert.notEqual((await partyStart(s, 't3_x', 'ann', now)).id, id);
   const leader = await getInit(s, { username: 'p01', day, today: day, now: 0 });
   assert.deepEqual(leader.rivals.map((r) => r.name), ['p02', 'p05', 'p10']);
   console.log('rivals: leader, top quarter and middle of the board');
+}
+
+// =============================================================== the daily draw
+
+const DAY_MS = 86_400_000;
+const daysFrom = (first: string, n: number) => Array.from({ length: n }, (_, i) => dayKey(new Date(Date.parse(`${first}T00:00:00Z`) + i * DAY_MS)));
+const kindOf = (id: string) => GAME_META[id].kind;
+const packOf = (day: string) => PACKS[themeFor(day).host];
+const titles = (ids: string[]) => ids.map((id) => GAME_META[id]?.title ?? id).join(' · ');
+/** The rules of a day that never give way, plus the plain facts: five different games from the pool. */
+function assertDay(day: string, ids: string[], pool: string[] = RUSH_POOL) {
+  assert.equal(ids.length, ROUNDS, `${day}: not five games: ${ids}`);
+  assert.equal(new Set(ids).size, ROUNDS, `${day}: a game twice: ${ids}`);
+  ids.forEach((id, at) => {
+    assert.ok(pool.includes(id), `${day}: ${id} is not in the pool`);
+    assert.ok(!(at > 2 && kindOf(id) === 'timing'), `${day}: timing game ${id} in slot ${at + 1}`);
+    for (const other of ids.slice(at + 1)) {
+      assert.notEqual(familyOf(id), familyOf(other), `${day}: two of the ${familyOf(id)} family: ${id}, ${other}`);
+      assert.ok(!clash(id, other), `${day}: ${id} and ${other} must never share a day`);
+    }
+  });
+}
+/** At most two of a kind, never back to back. */
+const kindRuleHolds = (ids: string[]) =>
+  ids.every((id, at) => ids.filter((o) => kindOf(o) === kindOf(id)).length <= 2 && (at === 0 || kindOf(ids[at - 1]) !== kindOf(id)));
+
+// ---- the tables in schedule.ts name real things
+for (const id of Object.keys(FAMILY)) assert.ok(GAME_META[id], `FAMILY names a missing game: ${id}`);
+for (const pair of NEVER_TOGETHER) for (const id of pair) assert.ok(GAME_META[id], `NEVER_TOGETHER names a missing game: ${id}`);
+assert.deepEqual(Object.keys(PACKS).sort(), THEMES.map((t) => t.host).sort(), 'one pack per host');
+for (const [host, pack] of Object.entries(PACKS)) {
+  for (const id of pack) assert.ok(GAME_META[id], `the ${host} pack names a missing game: ${id}`);
+  assert.equal(new Set(pack).size, pack.length, `the ${host} pack names a game twice`);
+  assert.ok(pack.filter((id) => RUSH_POOL.includes(id)).length >= 4, `the ${host} pack is too thin to give two a day`);
+}
+assert.ok(clash('stonks', 'tothemoon') && clash('tothemoon', 'stonks'), 'a NEVER_TOGETHER pair clashes both ways');
+assert.ok(clash('upvote', 'voidcanvas') && !clash('upvote', 'deepfry'));
+assert.equal(familyOf('deepfry'), 'deepfry', 'a game that is not listed is its own family');
+
+// ---- the hand-picked judging days: the table itself keeps the rules, as it resolves today
+{
+  const days = Object.keys(FEATURED);
+  assert.deepEqual(days, daysFrom('2026-12-08', 10), 'ten UTC days, 8 to 17 December, in order');
+  const options = (e: FeaturedEntry) => [e].flat();
+  const today = (day: string) => FEATURED[day].map((e) => options(e).find((id) => RUSH_POOL.includes(id))!);
+  // Closers whose review rates them comfortable for a person at level 4 (untested by hand):
+  // modqueue "about 800 at level 4. Comfortable"; stonks "about 800 at level 4. Fair, slightly
+  // generous"; sortbynew "about 750. Fair"; notarobot 750 to 850, casual 722 at level 4;
+  // bananascale 833 with a par that does not rise; upvote "740 at level 4. Fair"; anypercent
+  // 700 to 800 with a par that barely rises.
+  const COMFORTABLE = ['modqueue', 'stonks', 'sortbynew', 'notarobot', 'bananascale', 'upvote', 'anypercent'];
+  let mashClosers = 0;
+  console.log('judging week, as it resolves today:');
+  days.forEach((day, n) => {
+    const row = FEATURED[day];
+    assert.equal(row.length, ROUNDS, `${day}: five slots`);
+    // (c) every slot ends on a game that is in the pool today, so it always resolves.
+    for (const e of row) assert.ok(RUSH_POOL.includes(options(e).at(-1)!), `${day}: ${options(e)} has no fallback in RUSH_POOL`);
+    const ids = today(day);
+    assertDay(day, ids);
+    assert.ok(kindRuleHolds(ids), `${day}: more than two of a kind, or two back to back: ${ids.map(kindOf)}`);
+    // (d) whichever of a slot's games plays: no family twice, no pair that must not meet,
+    // and a timing game (among those that exist yet) only in slots 1 to 3.
+    row.forEach((e, at) => {
+      for (const id of options(e)) {
+        if (GAME_META[id]) assert.ok(!(at > 2 && kindOf(id) === 'timing'), `${day}: timing game ${id} in slot ${at + 1}`);
+        for (const later of row.slice(at + 1)) for (const other of options(later)) assert.ok(!clash(id, other), `${day}: ${id} with ${other}`);
+      }
+    });
+    // (d) no game within two days of its last showing, counting first choices and fallbacks alike.
+    const named = row.flatMap(options);
+    for (const next of days.slice(n + 1, n + 3)) {
+      for (const id of FEATURED[next].flatMap(options)) assert.ok(!named.includes(id), `${id} on ${day} and again on ${next}`);
+    }
+    // (b) never a day made of one host's pack.
+    const fromPack = ids.filter((id) => packOf(day).includes(id)).length;
+    assert.ok(fromPack < ROUNDS, `${day}: all five from the ${themeFor(day).host} pack`);
+    // (a) slot 5 is the hardest level: a closer a person is comfortable with.
+    for (const id of options(row[ROUNDS - 1])) assert.ok(COMFORTABLE.includes(id), `${day}: ${id} closes the day and is not rated comfortable at level 4`);
+    if (kindOf(ids[ROUNDS - 1]) === 'mash') mashClosers++;
+    console.log(`  ${day} #${rushNumber(day)} ${themeFor(day).name}: ${titles(ids)}  (${fromPack} from the pack)`);
+  });
+  assert.ok(mashClosers <= 5, `${mashClosers} of the ten days end on a mash game`);
+  console.log(`  ${mashClosers} of ${days.length} days end on a mash game`);
+
+  // The server deals exactly the table, whatever the days before held.
+  const s = memory();
+  await s.hSet('lineups', { '2026-12-07': JSON.stringify(today('2026-12-08')) });
+  for (const day of days) assert.deepEqual((await getInit(s, { username: null, day, today: day, now: 0 })).lineup, today(day), `${day}: the server did not deal the table`);
+  // A day that was dealt before the table shipped stays as it was dealt.
+  const dealt = ['poll', 'servers', 'dodge', 'sideeye', 'flair'];
+  const f = memory();
+  await f.hSet('lineups', { [days[0]]: JSON.stringify(dealt) });
+  assert.deepEqual((await getInit(f, { username: null, day: days[0], today: days[0], now: 0 })).lineup, dealt, 'a frozen day is returned unchanged');
+}
+
+// ---- how a hand-picked slot resolves: first choice, else its fallback, else the normal draw
+{
+  const day = '2031-01-01';
+  assert.ok(!RUSH_POOL.includes('banevasion') && GAME_META.banevasion, 'this check needs a real game that is outside the pool');
+  FEATURED[day] = ['upvote', ['nosuchgame', 'slashs'], ['banevasion', 'cakeday'], ['nosuchgame', 'alsomissing'], 'modqueue'];
+  try {
+    const ids = lineupFor(day, RUSH_POOL, { day }).map((r) => r.id);
+    assert.deepEqual([ids[0], ids[1], ids[2], ids[4]], ['upvote', 'slashs', 'cakeday', 'modqueue'], 'a first choice outside the pool gives way to its fallback');
+    assertDay(day, ids); // the slot with nothing to play was drawn, under the rules that never give way
+    assert.ok(kindRuleHolds(ids), `the drawn slot broke the kind rule: ${ids}`);
+    assert.equal(lineupFor(day, [...RUSH_POOL, 'banevasion'], { day })[2].id, 'banevasion', 'a first choice plays once it is in the pool');
+    const draw = dayDraw(day, RUSH_POOL, { day, exclude: [ids[3]] });
+    assert.ok(draw.featured && draw.ids[3] !== ids[3], 'the drawn slot keeps out of the last two days');
+    assert.deepEqual((await getInit(memory(), { username: null, day, today: day, now: 0 })).lineup, ids, 'the server deals the same');
+    assert.deepEqual(lineupFor(day, RUSH_POOL, { day }), lineupFor(day, RUSH_POOL, { day }), 'and the same every time');
+  } finally {
+    delete FEATURED[day];
+  }
+}
+
+// ---- rules give way in a fixed order (pack, then the two-day window, then kind); three never do
+{
+  const day = '2027-03-01'; // a Mod Monday, far from the hand-picked days
+  assert.equal(themeFor(day).host, 'modbear');
+  const seeds = Array.from({ length: 60 }, (_, i) => `order-${i}`);
+  const modPack = PACKS.modbear.filter((id) => RUSH_POOL.includes(id));
+
+  // 1. Only one pack game is free: the pack gives way. Nothing from the last two days is dealt to make up for it.
+  const usedUp = modPack.filter((id) => id !== 'flair');
+  for (const seed of seeds) {
+    const d = dayDraw(seed, RUSH_POOL, { day, exclude: usedUp });
+    assertDay(day, d.ids);
+    assert.deepEqual([d.pack, d.window, d.kind], [true, 0, 0], `${seed}: ${JSON.stringify(d)}`);
+    assert.ok(!d.ids.some((id) => usedUp.includes(id)) && kindRuleHolds(d.ids));
+    assert.ok(d.ids.includes('flair'), 'the one pack game that is free is dealt');
+  }
+
+  // 2. Seven games, three of them shown yesterday: the window gives way, the kind rule does not.
+  const seven = ['upvote', 'slashs', 'cakeday', 'modqueue', 'stonks', 'haikubot', 'bananascale'];
+  for (const seed of seeds) {
+    const d = dayDraw(seed, seven, { day, exclude: ['stonks', 'haikubot', 'bananascale'] });
+    assertDay(day, d.ids, seven);
+    assert.ok(d.window >= 1 && d.kind === 0, `${seed}: ${JSON.stringify(d)}`);
+    assert.ok(kindRuleHolds(d.ids), `${seed}: ${d.ids.map(kindOf)}`);
+  }
+
+  // 3. Four mash games in a pool of six: the kind rule gives way; family and slot rules do not.
+  const mashy = ['upvote', 'deepfry', 'haikubot', 'dumpsterfire', 'modqueue', 'slashs'];
+  for (const seed of seeds) {
+    const d = dayDraw(seed, mashy, { day });
+    assertDay(day, d.ids, mashy);
+    assert.ok(d.kind >= 1 && d.window === 0, `${seed}: ${JSON.stringify(d)}`);
+  }
+  const clocks = ['cakeday', 'dodge', 'controversial', 'jackpot', 'rugpull', 'upvote', 'slashs'];
+  for (const seed of seeds) {
+    const d = dayDraw(seed, clocks, { day });
+    assertDay(day, d.ids, clocks); // five timing games in the pool, and still none in slot 4 or 5
+    assert.deepEqual(d.ids.slice(3).sort(), ['slashs', 'upvote']);
+  }
+
+  // 4. Never: a second game of a family, a pair that must not meet, a timing game late. The day comes back short instead.
+  for (const seed of seeds) {
+    const twins = lineupFor(seed, ['stonks', 'popuppanic', 'notarobot', 'regenerate', 'dumpsterfire', 'upvote'], { day }).map((r) => r.id);
+    assert.equal(twins.length, 2, `five of one family were dealt together: ${twins}`);
+    assert.notEqual(familyOf(twins[0]), familyOf(twins[1]));
+    const pair = lineupFor(seed, ['stonks', 'tothemoon', 'upvote', 'slashs', 'cakeday'], { day }).map((r) => r.id);
+    assert.ok(pair.length === 4 && !(pair.includes('stonks') && pair.includes('tothemoon')), `${pair}`);
+    const late = lineupFor(seed, ['cakeday', 'dodge', 'controversial', 'jackpot', 'rugpull', 'upvote'], { day }).map((r) => r.id);
+    assert.ok(late.length === 4 && late.every((id, at) => at < 3 || kindOf(id) !== 'timing'), `${late}`);
+  }
+  console.log('daily draw: the pack gives way first, then the two-day window, then kind; family, never-together and timing slots never do');
+}
+
+// ---- 430 days in a row through the server: every day keeps the rules
+{
+  const s = memory();
+  const days = daysFrom('2026-12-01', 430);
+  const tally = { drawn: 0, handPicked: 0, pack: 0, window: 0, kind: 0 };
+  const seen = new Set<string>();
+  const history: string[][] = [];
+  for (const day of days) {
+    const lineup = (await getInit(s, { username: null, day, today: day, now: 0 })).lineup;
+    const exclude = history.slice(-2).flat();
+    // The draw says which rules gave way; the server must have dealt exactly this.
+    const draw = dayDraw(day, RUSH_POOL, { day, exclude });
+    assert.deepEqual(lineup, draw.ids, `${day}: the server dealt something else`);
+    assertDay(day, lineup);
+    for (const id of lineup) assert.ok(!exclude.includes(id), `${day}: ${id} was shown in the last two days`);
+    lineup.forEach((id) => seen.add(id));
+    history.push(lineup);
+    if (draw.featured) {
+      tally.handPicked++;
+      continue;
+    }
+    tally.drawn++;
+    const fromPack = lineup.filter((id) => packOf(day).includes(id)).length;
+    assert.ok(fromPack <= 2, `${day}: ${fromPack} games from the ${themeFor(day).host} pack`);
+    assert.equal(fromPack === 2, !draw.pack, `${day}: two from the pack unless the pack gave way`);
+    tally.pack += Number(draw.pack);
+    tally.window += draw.window;
+    tally.kind += draw.kind;
+    if (!draw.kind) assert.ok(kindRuleHolds(lineup), `${day}: ${lineup.map(kindOf)}`);
+  }
+  assert.equal(tally.handPicked, Object.keys(FEATURED).length);
+  assert.equal(seen.size, RUSH_POOL.length, 'every game in the pool gets dealt');
+  // With the real pool the rules hardly ever have to give way, and the last two never do.
+  assert.ok(tally.pack <= tally.drawn * 0.03, `the pack gave way on ${tally.pack} of ${tally.drawn} days`);
+  assert.deepEqual([tally.window, tally.kind], [0, 0]);
+  console.log(`daily draw: ${days.length} days in a row through the server (${tally.handPicked} hand-picked, ${tally.drawn} drawn); rules that gave way: pack on ${tally.pack} days, two-day window ${tally.window}, kind ${tally.kind}`);
+
+  // Opening a day again, or out of order, changes nothing: it was frozen the first time.
+  for (const [i, day] of days.entries()) if (i % 37 === 0) assert.deepEqual((await getInit(s, { username: 'ann', day, today: days[429], now: 0 })).lineup, history[i]);
+}
+
+// ---- a day's number, name and host; tomorrow's name, never tomorrow's games
+{
+  const s = memory();
+  const monday = await getInit(s, { username: null, day: '2026-12-14', today: '2026-12-14', now: 0 });
+  assert.deepEqual([monday.number, monday.theme, monday.tomorrow], [14, { name: 'Mod Monday', host: 'modbear' }, { name: 'Troll Tuesday', host: 'troll' }]);
+  assert.equal(await s.hGet('lineups', '2026-12-15'), undefined, 'tomorrow is not dealt until it is opened');
+  // On an old post, tomorrow is still the day after the real today.
+  const old = await getInit(s, { username: null, day: '2026-12-14', today: '2026-12-19', now: 0 });
+  assert.deepEqual([old.number, old.theme?.name, old.tomorrow?.name, old.isToday], [14, 'Mod Monday', 'Lurker Sunday', false]);
+  assert.equal(postTitle('2026-12-14', ['A', 'B', 'C', 'D', 'E']), 'Karma Rush #14 · Mod Monday: A · B · C · D · E');
+  assert.equal(postTitle('2026-12-01', titles(monday.lineup).split(' · ')).split(': ')[0], 'Karma Rush #1 · Troll Tuesday');
+}
+
+// ---- the always-on post: no day stamped on it, so it is today's Rush every time it is opened
+{
+  const today1 = '2026-12-14', today2 = '2026-12-15', today3 = '2026-12-16';
+  assert.equal(postDay({ day: '2026-12-08' }, today1), '2026-12-08', 'a stamped post keeps its day');
+  for (const data of [undefined, null, {}, { day: 'today' }, { day: 20261208 }, { day: '2026-13-45' }, { evergreen: true }]) {
+    assert.equal(postDay(data, today1), today1, `postData ${JSON.stringify(data)} is today's Rush`);
+    assert.equal(postDay(data, today2), today2);
+  }
+  const s = memory();
+  const post = 't3_always';
+  const at = (day: string, clock: string) => Date.parse(`${day}T${clock}Z`);
+  const open = async (name: string, now: number) => {
+    const today = dayKey(new Date(now));
+    const init = await getInit(s, { username: name, day: postDay(undefined, today), today, now });
+    await markDealt(s, post, name, init.day, now);
+    return init;
+  };
+  const handIn = async (name: string, now: number, score: number) => {
+    const today = dayKey(new Date(now));
+    return submitRun(s, { username: name, day: await runDay(s, post, name, today, now), today, rounds: [score, 0, 0, 0, 0] });
+  };
+  const board = async (day: string) => (await getInit(s, { username: null, day, today: day, now: 0 })).leaderboard.map((e) => e.name);
+
+  // Monday: Monday's five and Monday's board.
+  let init = await open('ann', at(today1, '12:00:00'));
+  assert.deepEqual([init.day, init.isToday, init.number, init.theme?.name, init.players], [today1, true, 14, 'Mod Monday', 0]);
+  const mondaysFive = init.lineup;
+  let r = await handIn('ann', at(today1, '12:02:00'), 900);
+  assert.deepEqual([r.saved, r.rank, r.streak], [true, 1, 1]);
+  assert.deepEqual((await open('ann', at(today1, '12:03:00'))).myRun, { rounds: [900, 0, 0, 0, 0], total: 900 });
+
+  // Tuesday, the same post: Tuesday's five, an empty board, and ann's run still to play.
+  init = await open('ann', at(today2, '12:00:00'));
+  assert.deepEqual([init.day, init.isToday, init.number, init.theme?.name, init.players, init.myRun], [today2, true, 15, 'Troll Tuesday', 0, null]);
+  assert.notDeepEqual(init.lineup, mondaysFive);
+  r = await handIn('ann', at(today2, '12:02:00'), 700);
+  assert.deepEqual([r.saved, r.total, r.streak, r.players], [true, 700, 2, 1]);
+
+  // bob is dealt Tuesday's five a minute before midnight and hands them in a minute after: the run is Tuesday's.
+  await open('bob', at(today2, '23:59:00'));
+  r = await handIn('bob', at(today3, '00:01:00'), 800);
+  assert.deepEqual([r.saved, r.rank, r.players], [true, 1, 2], 'the late run landed on the board it was played for');
+  assert.deepEqual(await board(today3), [], 'and not on the new day');
+  // He opens the post again: now it is Wednesday's, and Wednesday's run is his to play.
+  init = await open('bob', at(today3, '00:05:00'));
+  assert.deepEqual([init.day, init.myRun], [today3, null]);
+  r = await handIn('bob', at(today3, '00:07:00'), 600);
+  assert.deepEqual([r.saved, r.total, r.players], [true, 600, 1]);
+
+  // cat is mid-run at midnight when the post's front page refreshes itself and is shown Wednesday.
+  // The run comes in sooner after that than anyone can play five rounds, so it is still Tuesday's.
+  await open('cat', at(today2, '23:59:40'));
+  await open('cat', at(today3, '00:00:35'));
+  r = await handIn('cat', at(today3, '00:00:55'), 500);
+  assert.deepEqual(await board(today2), ['bob', 'ann', 'cat']);
+  // dan has never been seen, and hands a run in ten seconds into the day: nobody plays five rounds in ten seconds.
+  await handIn('dan', at(today3, '00:00:10'), 400);
+  assert.deepEqual(await board(today2), ['bob', 'ann', 'cat', 'dan']);
+  // eve looked at Tuesday's five and left. She comes back after midnight and plays Wednesday's.
+  await open('eve', at(today2, '23:50:00'));
+  await open('eve', at(today3, '00:00:40'));
+  await handIn('eve', at(today3, '00:02:00'), 950);
+  assert.deepEqual(await board(today3), ['eve', 'bob']);
+  // Only yesterday carries over: an older deal, a stranger and a logged-out player all count for today.
+  const noon3 = at(today3, '12:00:00');
+  assert.equal(await runDay(s, post, 'ann', today3, noon3), today2, 'ann was last dealt Tuesday');
+  assert.equal(await runDay(s, post, 'ann', '2026-12-18', at('2026-12-18', '12:00:00')), '2026-12-18');
+  assert.equal(await runDay(s, post, 'nobody', today3, noon3), today3);
+  assert.equal(await runDay(s, post, null, today3, noon3), today3);
+  console.log('always-on post: today on every open; a run that straddles midnight keeps its day');
 }
 
 console.log('core rules: all checks passed');

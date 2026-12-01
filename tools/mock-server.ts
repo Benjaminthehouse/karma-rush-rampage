@@ -1,11 +1,14 @@
 // Local stand-in for Reddit: serves the mock client build and runs the real
 // server rules (src/server/core.ts) on an in-memory store.
 //   npm run mock   →  http://localhost:5199/splash.html?u=alice
+// Its one post is the always-on kind: it is today's Rush whenever it is opened.
+//   …/splash.html?u=alice&day=2026-12-08   pretend it is that UTC day (`&day=` goes back to the real one)
 import express from 'express';
 import path from 'node:path';
 import { feedChannel, partyChannel } from '../src/shared/api';
 import { GAME_META, dayKey } from '../src/shared/daily';
-import { cleanRounds, getInit, guestName, hasShared, markFlair, setAvatar, markShared, shareText, streakFlair, wantsFlair, partyBeat, partyReady, partyScore, partyStart, submitRun, type Store } from '../src/server/core';
+import { FLAGS } from '../src/shared/flags';
+import { cleanRounds, getInit, guestName, hasShared, markDealt, markFlair, setAvatar, markShared, runDay, shareText, streakFlair, wantsFlair, partyBeat, partyReady, partyScore, partyStart, submitRun, type Store } from '../src/server/core';
 
 const hashes = new Map<string, Map<string, string>>();
 const zsets = new Map<string, Map<string, number>>();
@@ -43,8 +46,17 @@ const app = express();
 app.use(express.json());
 // `?u=name` on any page logs that browser in as `name`; no cookie = logged out.
 const user = (req: express.Request) => /(?:^|;\s*)u=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1] ?? null;
+// `?day=2026-12-08` makes that browser's mock think it is that UTC day, to look at a day before it comes.
+const today = (req: express.Request) => /(?:^|;\s*)day=(\d{4}-\d{2}-\d{2})/.exec(req.headers.cookie ?? '')?.[1] ?? dayKey();
+/** The day a run handed in now counts for: as on the real always-on post, one dealt before midnight keeps its day. */
+const runDayOf = (req: express.Request) => (FLAGS.midnightRun ? runDay(store, POST, user(req), today(req), Date.now()) : today(req));
 app.use((req, res, next) => {
-  if (typeof req.query.u === 'string') res.setHeader('Set-Cookie', `u=${req.query.u.replace(/[^\w-]/g, '')}; Path=/`);
+  const cookies: string[] = [];
+  if (typeof req.query.u === 'string') cookies.push(`u=${req.query.u.replace(/[^\w-]/g, '')}; Path=/`);
+  if (typeof req.query.day === 'string') {
+    cookies.push(/^\d{4}-\d{2}-\d{2}$/.test(req.query.day) ? `day=${req.query.day}; Path=/` : 'day=; Path=/; Max-Age=0');
+  }
+  if (cookies.length) res.setHeader('Set-Cookie', cookies);
   next();
 });
 
@@ -66,8 +78,11 @@ app.post(/^\/api\/telemetry\/journey\/(.+)$/, (req, res) => {
 });
 app.get('/api/init', async (req, res) => {
   const name = user(req);
-  const init = await getInit(store, { username: name, day: dayKey(), today: dayKey(), now: Date.now() });
-  res.json({ ...init, subreddit: 'mocksub', shared: name ? await hasShared(store, dayKey(), name) : false, flair: name ? await wantsFlair(store, name) : false });
+  const day = today(req);
+  const now = Date.now();
+  const init = await getInit(store, { username: name, day, today: day, now });
+  if (name) await markDealt(store, POST, name, day, now);
+  res.json({ ...init, subreddit: 'mocksub', shared: name ? await hasShared(store, day, name) : false, flair: name ? await wantsFlair(store, name) : false });
 });
 // Test aid: give a player an avatar image, as Reddit would.
 app.get('/mock/avatar', async (req, res) => {
@@ -80,17 +95,18 @@ app.get('/mock/comments', (_req, res) => void res.json(comments));
 app.post('/api/share', async (req, res) => {
   const name = user(req);
   if (!name) return void res.json({ ok: false, message: 'Log in to do that' });
-  const init = await getInit(store, { username: name, day: dayKey(), today: dayKey(), now: Date.now() });
+  const day = await runDayOf(req);
+  const init = await getInit(store, { username: name, day, today: today(req), now: Date.now() });
   const text = shareText(init, (id) => GAME_META[id]?.title ?? id);
   if (!text) return void res.json({ ok: false, message: 'Play today’s run first' });
-  if (await hasShared(store, dayKey(), name)) return void res.json({ ok: true, message: 'Already posted' });
+  if (await hasShared(store, day, name)) return void res.json({ ok: true, message: 'Already posted' });
   comments.push(`${name}: ${text}`);
-  await markShared(store, dayKey(), name);
+  await markShared(store, day, name);
   res.json({ ok: true, message: 'Posted to the comments' });
 });
 app.post('/api/join', (_req, res) => void res.json({ ok: true, message: 'Joined r/mocksub' }));
 app.post('/api/flair', async (req, res) => {
-  const init = await getInit(store, { username: user(req), day: dayKey(), today: dayKey(), now: Date.now() });
+  const init = await getInit(store, { username: user(req), day: today(req), today: today(req), now: Date.now() });
   const name = user(req);
   if (name) await markFlair(store, name);
   res.json({ ok: true, message: `Flair set: ${streakFlair(init.streak, init.best)}` });
@@ -98,8 +114,9 @@ app.post('/api/flair', async (req, res) => {
 app.post('/api/submit', async (req, res) => {
   const rounds = cleanRounds(req.body?.rounds);
   if (!rounds) return void res.status(400).json({ status: 'error' });
-  const out = await submitRun(store, { username: user(req), day: dayKey(), today: dayKey(), rounds });
-  if (out.saved) send(feedChannel(dayKey()), { t: 'score', name: user(req), total: out.total });
+  const day = await runDayOf(req);
+  const out = await submitRun(store, { username: user(req), day, today: today(req), rounds });
+  if (out.saved) send(feedChannel(day), { t: 'score', name: user(req), total: out.total });
   res.json(out);
 });
 const who = (req: express.Request) => user(req) ?? guestName(req.body?.guest) ?? 'guest-anon';

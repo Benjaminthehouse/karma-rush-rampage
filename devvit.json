@@ -26,6 +26,13 @@
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"
+      },
+      {
+        "label": "Karma Rush Rampage: post the always-on game",
+        "description": "Creates, once, a post that is always today's five. Afterwards it opens that post",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/post-evergreen"
       }
     ]
   },

@@ -5,6 +5,7 @@ import {
   ROUNDS,
   botRounds,
   clampScore,
+  dayKey,
   hashStr,
   goTimes,
   introAt,
@@ -13,7 +14,7 @@ import {
   partyEnd,
   prevDayKey,
 } from '../shared/daily';
-import { RUSH_POOL } from '../shared/schedule';
+import { RUSH_POOL, rushNumber, themeFor } from '../shared/schedule';
 
 export interface Store {
   hGet(key: string, field: string): Promise<string | undefined | null>;
@@ -103,24 +104,92 @@ async function userStats(store: Store, name: string | null, today: string) {
   return { streak: alive ? Number(u.streak) || 0 : 0, best: Number(u.best) || 0 };
 }
 
+/** The five ids stored for a day, or null when the day has not been dealt (or what is stored cannot be read). */
+function storedLineup(saved: string | undefined | null): string[] | null {
+  if (!saved) return null;
+  try {
+    const ids = JSON.parse(saved);
+    if (Array.isArray(ids) && ids.length === ROUNDS) return ids.map(String);
+  } catch {
+    /* fall through: deal the day again */
+  }
+  return null;
+}
+
 /**
  * A day's lineup is frozen the first time anyone opens it, so shipping new
- * mini-games later never reshuffles a day that already has scores.
+ * mini-games later never reshuffles a day that already has scores. A day that is
+ * dealt now repeats nothing the two days before it were dealt.
  */
 async function dayLineup(store: Store, day: string): Promise<string[]> {
   const saved = await store.hGet('lineups', day);
-  if (saved) {
-    try {
-      const ids = JSON.parse(saved);
-      if (Array.isArray(ids) && ids.length === ROUNDS) return ids.map(String);
-    } catch {
-      /* fall through and re-roll */
-    }
-  }
-  const ids = lineupFor(day, RUSH_POOL).map((r) => r.id);
-  await store.hSet('lineups', { [day]: JSON.stringify(ids) });
-  return ids;
+  const frozen = storedLineup(saved);
+  if (frozen) return frozen;
+  const yesterday = prevDayKey(day);
+  const before = await Promise.all([yesterday, prevDayKey(yesterday)].map((d) => store.hGet('lineups', d)));
+  const exclude = before.flatMap((dealt) => storedLineup(dealt) ?? []);
+  let ids = lineupFor(day, RUSH_POOL, { day, exclude }).map((r) => r.id);
+  // Only a pool too small for the rules that never give way comes back short: deal that day plainly.
+  if (ids.length < ROUNDS) ids = lineupFor(day, RUSH_POOL).map((r) => r.id);
+  if (saved) await store.hSet('lineups', { [day]: JSON.stringify(ids) });
+  else await store.hSetNX('lineups', day, JSON.stringify(ids));
+  // Two people opening a new day at the same moment both get whichever deal was stored first.
+  return storedLineup(await store.hGet('lineups', day)) ?? ids;
 }
+
+/** The UTC day after a `YYYY-MM-DD` day. */
+const nextDayKey = (day: string) => dayKey(new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000));
+
+/** The day a post shows: the one stamped on it when it was created. A post with no stamp is always today's Rush. */
+export function postDay(postData: unknown, today: string): string {
+  const d = (postData as { day?: unknown } | null | undefined)?.day;
+  return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(`${d}T00:00:00Z`)) ? d : today;
+}
+
+// The always-on post changes day at 00:00 UTC under whoever has it open. What each player
+// was last dealt there is remembered, so a run dealt before midnight and handed in after it
+// is filed under the five it was played on, not on the new day's board.
+type Dealt = { d: string; t: number; p?: string };
+const dealtKey = (post: string) => `dealt:${post}`;
+/** No run is shorter than this: five rounds of at least six seconds each. */
+const MIN_RUN_MS = ROUNDS * 6000;
+
+function parseDealt(raw: string | undefined | null): Dealt | null {
+  try {
+    const v = raw ? JSON.parse(raw) : null;
+    if (v && typeof v.d === 'string') return { d: v.d, t: Number(v.t) || 0, ...(typeof v.p === 'string' ? { p: v.p } : {}) };
+  } catch {
+    /* fall through: nothing remembered */
+  }
+  return null;
+}
+
+/** Notes that this player has just been shown `day`'s five on this post: when it first happened, and what they had before. */
+export async function markDealt(store: Store, post: string, name: string, day: string, now: number) {
+  const last = parseDealt(await store.hGet(dealtKey(post), name));
+  if (last?.d === day) return;
+  const next: Dealt = { d: day, t: now, ...(last ? { p: last.d } : {}) };
+  await store.hSet(dealtKey(post), { [name]: JSON.stringify(next) });
+}
+
+/**
+ * The day a run handed in on an unstamped post counts for. It is yesterday when the run
+ * cannot be today's: it arrives too soon after midnight to have been played since, or
+ * yesterday's five are the last this player was dealt, or today's reached them (the post's
+ * front page refreshes itself) less than a run ago. Otherwise it is today.
+ */
+export async function runDay(store: Store, post: string, name: string | null, today: string, now: number): Promise<string> {
+  const yesterday = prevDayKey(today);
+  if (now % 86_400_000 < MIN_RUN_MS) return yesterday;
+  const last = name ? parseDealt(await store.hGet(dealtKey(post), name)) : null;
+  if (last?.d === yesterday) return yesterday;
+  if (last?.d === today && last.p === yesterday && now - last.t < MIN_RUN_MS) return yesterday;
+  return today;
+}
+
+/** The title of a day's post: its number, its name and its five games. */
+export const postTitle = (day: string, games: string[]) =>
+  `Karma Rush #${rushNumber(day)} · ${themeFor(day).name}: ${games.join(' · ')}`;
 
 export async function getInit(
   store: Store,
@@ -143,6 +212,10 @@ export async function getInit(
     players,
     rivals: await pickRivals(store, p.day, p.username, players),
     now: p.now,
+    number: rushNumber(p.day),
+    theme: themeFor(p.day),
+    // The name of the next Rush to open, never its games: tomorrow is dealt when it is opened.
+    tomorrow: themeFor(nextDayKey(p.today)),
   };
 }
 
