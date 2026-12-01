@@ -8,6 +8,7 @@ import {
   type Rival,
 } from '../shared/api';
 import { GAME_IDS, GAME_META, GO_MS, MAX_TOTAL, TIMING, botRounds, dayKey, lineupFor, partyClock, prettyDay, roundsFromIds, untilNextDay, type Round } from '../shared/daily';
+import { RUSH_POOL } from '../shared/schedule';
 import { api, fmt } from './api';
 import { avatar, shortName } from './avatar';
 import { rating, runMatch, standings, type Match } from './engine';
@@ -42,7 +43,7 @@ function offlineInit(): InitResponse {
     username: null,
     day,
     isToday: true,
-    lineup: lineupFor(day).map((r) => r.id),
+    lineup: lineupFor(day, RUSH_POOL).map((r) => r.id),
     myRun,
     streak: 0,
     best: 0,
@@ -69,7 +70,7 @@ function setPads(labels: [string, string, string], actions?: ((() => void) | nul
 
 const held = [false, false, false];
 /** Shown on the menu so a tester can tell which build they are looking at. */
-const BUILD = 81;
+const BUILD = 82;
 let dayLine = '';
 /** The menu's status line, with the audio state so "no sound" can be told apart by cause. */
 function paintStatus() {
@@ -174,7 +175,7 @@ function padAt(e: PointerEvent): Btn | null {
   if (el) return Number(el.dataset.pad) as Btn;
   // Things on the stage look tappable, so let them be: left, middle and right
   // thirds of the stage are the red, green and blue pads.
-  if (screen !== 'play' || !stageEl.contains(e.target as Node)) return null;
+  if (screen !== 'play' || !stageEl.contains(e.target as Node) || match?.stageTaps() === false) return null;
   const r = stageEl.getBoundingClientRect();
   return Math.max(0, Math.min(2, Math.floor(((e.clientX - r.left) / r.width) * 3))) as Btn;
 }
@@ -390,6 +391,7 @@ async function arcadePlay(id: string) {
     lineup: [{ id, level: 2, seed }],
     clock: () => Date.now() - startAt,
     me: myName(),
+    sub: init?.subreddit,
     avatar: init?.avatar,
     rivals: () => [],
     setPads,
@@ -424,6 +426,7 @@ async function solo(kind: 'daily' | 'practice', lineup: Round[], rivals: Rival[]
     lineup,
     clock: () => Date.now() - startAt,
     me: myName(),
+    sub: init?.subreddit,
     avatar: init?.avatar,
     rivals: () => rivals,
     setPads,
@@ -764,7 +767,7 @@ function paintLobby() {
 async function joinParty(state: PartyState) {
   seen.add(state.id);
   const id = state.id;
-  const lineup = lineupFor(id);
+  const lineup = lineupFor(id, RUSH_POOL);
   show('play');
   void beat(id);
   // The latest word on when each round goes (it moves up once everyone is ready).
@@ -796,6 +799,7 @@ async function joinParty(state: PartyState) {
       },
     },
     me: myName(),
+    sub: init?.subreddit,
     avatar: init?.avatar,
     rivals: partyRivals,
     setPads,

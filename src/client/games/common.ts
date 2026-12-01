@@ -36,6 +36,10 @@ export type GameCtx = {
   duration: number;
   /** Live button state, for hold and chord mechanics. */
   down: readonly boolean[];
+  /** The player's name without the u/ prefix ("you" when unknown). For display only, never for scoring or the rng. */
+  me: string;
+  /** The community's name without the r/ prefix. For display only. */
+  sub: string;
   /**
    * A correct action. Plays the rising combo sound, grows the combo meter and
    * bursts sparks from `at` (or the stage centre); floats `text` if given.

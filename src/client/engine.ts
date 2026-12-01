@@ -28,6 +28,8 @@ export type Match = {
   press(b: Btn): void;
   release(b: Btn): void;
   stop(): void;
+  /** False while the game on screen has asked for taps on its scene to be ignored. */
+  stageTaps(): boolean;
   /** Re-render standings when fresher rival scores arrive. */
   refresh(): void;
 };
@@ -73,6 +75,8 @@ export function runMatch(o: {
   /** ms since the match started; negative while counting down. */
   clock: () => number;
   me: string;
+  /** The community this is played in, without the r/ prefix. */
+  sub?: string;
   /** The player's own Reddit avatar image, if they have one. */
   avatar?: string;
   rivals: () => Rival[];
@@ -384,6 +388,8 @@ export function runMatch(o: {
         level: round.level,
         duration: meta.duration,
         down,
+        me: o.me,
+        sub: o.sub || 'karmarush',
         good(at, text) {
           setCombo(combo + 1);
           if (!FIXED_NOTES.has(round.id)) sfx.good(combo, HIT_GOOD[round.id] ?? HIT_VOICE[round.id]);
@@ -696,6 +702,7 @@ export function runMatch(o: {
     stop,
     press: (b) => input('press', b),
     release: (b) => input('release', b),
+    stageTaps: () => !(inst && phases[p]?.type === 'play' && GAME_META[o.lineup[phases[p].round].id].stageTaps === false),
     refresh() {
       const ph = phases[p];
       const box = card.querySelector('.standings-box.in');

@@ -26,6 +26,11 @@ export type GameMeta = {
   think?: number;
   /** True when pressing anything fast is the intended way to score (exempts the anti-mash check). */
   mashable?: boolean;
+  /**
+   * Set to false when a tap on the scene must not count as a press, because what is
+   * drawn there does not sit over the pad that works it. Pads still work as always.
+   */
+  stageTaps?: false;
 };
 
 export const defineGame = (m: GameMeta): GameMeta => m;

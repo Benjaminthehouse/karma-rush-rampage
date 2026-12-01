@@ -74,6 +74,9 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
 
 - `root` the empty stage. `rng()` seeded randomness. `level` 0-4 (the round's
   position in the run; later is harder). `duration` in ms. `down[b]` live button state.
+- `me` the player's name without the u/ and `sub` the community's name without the r/
+  (`you` and `karmarush` when unknown). Put them on signs, posts and ban notices so the
+  scene is about this player in this community. Display only: never score or seed from them.
 - `good(at?, text?)` a correct action: rising combo sound, combo meter, sparks from
   `at`, floating `text`. Call it once per scored unit.
 - `bad(at?, text?)` a mistake: buzz, shake, combo reset.

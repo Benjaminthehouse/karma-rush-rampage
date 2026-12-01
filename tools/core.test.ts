@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { getInit, partyBeat, partyReady, partyScore, partyStart, setAvatar, submitRun, type Store } from '../src/server/core';
 import { GAME_IDS, GAME_META, GO_MS, READY_WAIT, ROUNDS, TIMING, goTimes, lineupFor, matchLength, partyClock, roundsFromIds, timeline } from '../src/shared/daily';
+import { RUSH_POOL, rushNumber, teamOf, themeFor } from '../src/shared/schedule';
 
 function memory(): Store {
   const hs = new Map<string, Map<string, string>>();
@@ -34,6 +35,22 @@ const d1 = '2026-11-19', d2 = '2026-11-20', d4 = '2026-11-22';
 assert.deepEqual(lineupFor(d1), lineupFor(d1));
 assert.notDeepEqual(lineupFor(d1).map((r) => r.seed), lineupFor(d2).map((r) => r.seed));
 assert.equal(new Set(lineupFor(d1).map((r) => r.id)).size, 5);
+
+// The Rush pool names only games that exist, and the daily draw never leaves it.
+for (const id of RUSH_POOL) assert.ok(GAME_META[id], `RUSH_POOL names a missing game: ${id}`);
+assert.equal(new Set(RUSH_POOL).size, RUSH_POOL.length);
+for (let i = 0; i < 200; i++) for (const r of lineupFor(`pool-${i}`, RUSH_POOL)) assert.ok(RUSH_POOL.includes(r.id));
+assert.equal(themeFor('2026-12-07').name, 'Mod Monday');
+assert.equal(themeFor('2026-12-12').host, 'op');
+assert.equal(rushNumber('2026-12-01'), 1);
+assert.equal(rushNumber('2026-12-08'), 8);
+assert.equal(rushNumber('2020-01-01'), 1);
+assert.equal(teamOf('Alice'), teamOf('alice'));
+{
+  const seen = [0, 0, 0];
+  for (let i = 0; i < 300; i++) seen[teamOf(`player${i}`)]++;
+  assert.ok(seen.every((n) => n > 70), `teams are lopsided: ${seen}`);
+}
 
 // First run counts, ranks, and starts a streak.
 let r = await submitRun(s, { username: 'ann', day: d1, today: d1, rounds: [1000, 500, 0, 250, 250] });
@@ -101,7 +118,7 @@ assert.equal(p.players.find((x) => x.name === 'bob')!.live, 0);
 p = await partyScore(s, 't3_x', 'cat', now + 9000, id, [999]);
 assert.ok(!p.players.some((x) => x.name === 'cat'), 'cannot score without a seat');
 // Nobody tapped READY, so every round waited out its full time before going.
-now += 5000 + matchLength(lineupFor(id)) + ROUNDS * READY_WAIT - 2000;
+now += 5000 + matchLength(lineupFor(id, RUSH_POOL)) + ROUNDS * READY_WAIT - 2000;
 assert.equal((await partyBeat(s, 't3_x', 'ann', now)).status, 'running');
 now += 4000;
 p = await partyBeat(s, 't3_x', 'ann', now);
@@ -117,7 +134,7 @@ assert.notEqual((await partyStart(s, 't3_x', 'ann', now)).id, id);
   await partyBeat(s, post, 'bob', now);
   let p = await partyStart(s, post, 'ann', now);
   const id = p.id;
-  const lineup = lineupFor(id);
+  const lineup = lineupFor(id, RUSH_POOL);
   const tl = timeline(lineup);
   p = await partyBeat(s, post, 'bob', now + 100, id);
   const startAt = p.startAt;

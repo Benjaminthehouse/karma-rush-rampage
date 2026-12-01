@@ -56,6 +56,8 @@ function driver(level: number, seed: number, bot: Bot, real: boolean) {
     level,
     duration: meta.duration,
     down,
+    me: 'you',
+    sub: 'karmarush',
     good: (at, text) => {
       stats.goods++;
       if (real) {

@@ -1,3 +1,7 @@
+import type { DayTheme, TeamId } from './schedule';
+
+export type { DayTheme, TeamId } from './schedule';
+
 /** `avatar` is the player's Reddit avatar image, when they have one. */
 export type LbEntry = { name: string; score: number; rank: number; avatar?: string };
 
@@ -39,7 +43,29 @@ export type InitResponse = {
   shared?: boolean;
   /** True once the player chose to wear their streak as flair here. */
   flair?: boolean;
+  /** Which daily Rush this day is, counting from launch day: "Rush #12". */
+  number?: number;
+  /** This day's name and host. */
+  theme?: DayTheme;
+  /** Tomorrow's name and host (never tomorrow's games). */
+  tomorrow?: DayTheme;
+  /** Post id of the current day's Rush, when this post belongs to an older day. */
+  todayPost?: string;
+  /** Yesterday's number one. */
+  champion?: Champion;
+  /** The player's team: 0 red, 1 green, 2 blue. Absent for a logged-out player. */
+  team?: TeamId;
+  /** The three teams' scores for this day, in red, green, blue order. */
+  teams?: TeamScore[];
+  /** Which try at this day's run this is; above 1 after the app was reopened mid-run. */
+  attempt?: number;
 };
+
+/** Yesterday's winner, shown on today's post. */
+export type Champion = { name: string; score: number; avatar?: string };
+
+/** One team's day: `score` is the sum of its best five runs, `runs` how many of its players have played. */
+export type TeamScore = { score: number; runs: number };
 
 /** Result of one of the result card's community actions. */
 export type SocialResponse = { ok: boolean; message: string };
@@ -53,7 +79,15 @@ export type SubmitResponse = {
   leaderboard: LbEntry[];
   rank: number | null;
   players: number;
+  /** The teams after this run was counted. */
+  teams?: TeamScore[];
 };
+
+/** Sent when the countdown of a daily run begins. */
+export type StartResponse = { attempt: number };
+
+/** Posting the score as a comment: `taunt` picks one of the sign-off lines in `TAUNTS`. */
+export type ShareRequest = { taunt?: number };
 
 export type PartyPlayer = {
   name: string;
@@ -81,7 +115,8 @@ export type PartyBeat = { guest?: string; matchId?: string };
 export type PartyScore = { guest?: string; matchId: string; rounds: number[]; live?: number };
 export type PartyReady = { guest?: string; matchId: string; round: number };
 
-export type FeedMessage = { t: 'score'; name: string; total: number };
+/** Sent to everyone looking at a day's post when a run is saved. The optional parts let an open post update without asking again. */
+export type FeedMessage = { t: 'score'; name: string; total: number; top?: LbEntry[]; players?: number; teams?: TeamScore[] };
 export type PartyMessage = { t: 'sync' };
 
 export const feedChannel = (day: string) => `feed_${day.replace(/-/g, '_')}`;

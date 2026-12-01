@@ -13,6 +13,7 @@ import {
   partyEnd,
   prevDayKey,
 } from '../shared/daily';
+import { RUSH_POOL } from '../shared/schedule';
 
 export interface Store {
   hGet(key: string, field: string): Promise<string | undefined | null>;
@@ -116,7 +117,7 @@ async function dayLineup(store: Store, day: string): Promise<string[]> {
       /* fall through and re-roll */
     }
   }
-  const ids = lineupFor(day).map((r) => r.id);
+  const ids = lineupFor(day, RUSH_POOL).map((r) => r.id);
   await store.hSet('lineups', { [day]: JSON.stringify(ids) });
   return ids;
 }
@@ -248,7 +249,7 @@ async function readMeta(store: Store, post: string, now: number) {
   const meta = await store.hGetAll(metaKey(post));
   const id = meta.id ?? '';
   const startAt = Number(meta.startAt) || 0;
-  const lineup = id ? lineupFor(id) : [];
+  const lineup = id ? lineupFor(id, RUSH_POOL) : [];
   const settled = lineup.map((_, r) => Number(meta[`go${r}`]) || undefined);
   const go = goTimes(startAt, lineup, settled);
   const running = !!id && now < partyEnd(startAt, lineup, go) + 1500;
