@@ -17,6 +17,7 @@ import { create as dodge } from './dodge';
 import { create as dontbreak } from './dontbreak';
 import { create as doomscroll } from './doomscroll';
 import { create as dumpsterfire } from './dumpsterfire';
+import { create as editthanks } from './editthanks';
 import { create as firstcomment } from './firstcomment';
 import { create as flair } from './flair';
 import { create as fridaydeploy } from './fridaydeploy';
@@ -72,6 +73,7 @@ export const GAMES: Record<string, GameFactory> = {
   dontbreak,
   doomscroll,
   dumpsterfire,
+  editthanks,
   firstcomment,
   flair,
   fridaydeploy,
