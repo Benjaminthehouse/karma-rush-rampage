@@ -16,6 +16,7 @@ import deepfry from './games/deepfry';
 import dodge from './games/dodge';
 import doomscroll from './games/doomscroll';
 import dumpsterfire from './games/dumpsterfire';
+import editthanks from './games/editthanks';
 import firstcomment from './games/firstcomment';
 import flair from './games/flair';
 import fridaydeploy from './games/fridaydeploy';
@@ -70,6 +71,7 @@ export const CATALOG: GameMeta[] = [
   dodge,
   doomscroll,
   dumpsterfire,
+  editthanks,
   firstcomment,
   flair,
   fridaydeploy,

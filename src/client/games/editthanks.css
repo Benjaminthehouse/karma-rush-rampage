@@ -1,0 +1,104 @@
+/* OP's comment is blowing up. OP watches from behind it, beside its score; a typo, an award or
+   a flood of replies lands on the comment; the edits pile up underneath. The key above the
+   pads shows which pad answers which. */
+.g-editthanks { container-type: size; align-items: stretch !important; gap: 0 !important; padding: 0 !important; color: #0b1020; }
+/* The wrapper is only the measuring stick: every layout rule below asks it how big the stage is. */
+.g-editthanks .scene { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 0.5em; padding: 0.6em 1em 0.5em; }
+
+/* OP peeks over the top edge of the comment; the community and the score hang on the wall beside. */
+.g-editthanks .top { position: relative; z-index: 0; flex: none; width: min(100%, 22em); display: flex; align-items: flex-end; gap: 0.9em; padding-left: 0.5em; margin-bottom: -1.8em; }
+.g-editthanks .top .actor { flex: none; }
+/* A small hop on every right edit, for OP and for the pad's picture. It moves nothing sideways and
+   scales nothing, so neither can poke out of the stage they sit at the edge of. */
+.g-editthanks .yay { animation: g-editthanks-yay 0.16s steps(2); }
+.g-editthanks .side { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 0.5em; padding-bottom: 2.4em; }
+.g-editthanks .tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #0b1020; color: var(--gold); font-size: 0.9em; padding: 0.1em 0.5em; }
+.g-editthanks .karma { display: flex; align-items: center; gap: 0.4em; padding: 0.2em 0.6em 0.2em 0.45em; background: #fff; box-shadow: 0 0 0 0.18em #0b1020, 0.3em 0.35em 0 0.18em #0b102055; }
+.g-editthanks .karma b { font-size: 1.8em; font-weight: inherit; line-height: 1; font-variant-numeric: tabular-nums; }
+
+/* The comment: one big card. A right edit rings it in that pad's colour until the next thing lands. */
+.g-editthanks .rx-comment { --ts: 1.4; position: relative; z-index: 1; flex: none; width: min(100%, 22em); display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; border-left: 0; background: #fff; color: #0b1020; box-shadow: 0 0 0 0.2em #0b1020, 0.35em 0.4em 0 0.2em #0b102055; }
+.g-editthanks .rx-comment.ok { box-shadow: 0 0 0 0.2em #0b1020, 0 0 0 0.65em var(--c), 0.35em 0.4em 0 0.65em #0b102055; }
+.g-editthanks .rx-cbody { position: relative; flex: none; padding: 0.35em 0.6em 0; }
+.g-editthanks .rx-who { display: flex; align-items: center; gap: 0.45em; min-height: 1.25em; font-size: 0.9em; color: #3a4370; }
+.g-editthanks .rx-who span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-editthanks .rx-who .rx-tag { flex: none; margin-left: 0; font-size: 1em; }
+.g-editthanks .rx-text { font-size: calc(var(--ts) * 1em); line-height: 1.1; text-align: center; white-space: nowrap; padding: 0.3em 0 0.95em; }
+
+/* A typo: the word goes red and wrong, with the squiggle under it. */
+.g-editthanks .w { position: relative; display: inline-block; }
+.g-editthanks .w.typo { color: #c8323c; animation: g-editthanks-jolt 0.18s steps(3); }
+.g-editthanks .zig { position: absolute; left: 50%; top: 86%; font-size: calc(1em / var(--ts)); }
+
+/* An award and a flood of replies land on the same spot: the middle of the comment. */
+.g-editthanks .hit { position: absolute; inset: 0; pointer-events: none; }
+.g-editthanks .hit > .px { position: absolute; display: none; }
+.g-editthanks .hit.ev1 .star { display: block; left: 50%; top: 50%; margin: -1.7em 0 0 -1.98em; animation: g-editthanks-drop 0.15s steps(3); }
+.g-editthanks .hit.ev2 .mail { display: block; animation: g-editthanks-fly 0.12s steps(3) var(--d, 0s) backwards; }
+.g-editthanks .m0 { left: -2%; top: -12%; --fx: -2em; --fy: -5em; }
+.g-editthanks .m1 { left: 21%; top: 42%; --fx: -1em; --fy: -8em; --d: 0.02s; }
+.g-editthanks .m2 { left: 40%; top: -6%; --fx: 0em; --fy: -6em; --d: 0.04s; }
+.g-editthanks .m3 { left: 60%; top: 46%; --fx: 0em; --fy: -8.5em; --d: 0.06s; }
+.g-editthanks .m4 { left: 80%; top: 0%; --fx: 0em; --fy: -5.5em; --d: 0.08s; }
+
+/* The edits: ruled paper under the comment, oldest first. Only the newest few are shown. */
+.g-editthanks .edits { --n: 4; --lh: 1.5em; flex: none; box-sizing: content-box; height: calc(var(--n) * var(--lh)); margin: 0 0.6em 0.5em; border-top: 0.15em solid #0b1020; background: repeating-linear-gradient(#0000 0 calc(var(--lh) - 0.12em), #c4cbe4 0 var(--lh)); }
+.g-editthanks .ed { height: var(--lh); display: flex; align-items: center; gap: 0.35em; white-space: nowrap; }
+.g-editthanks .ed::before { content: ''; flex: none; width: 0.55em; height: 0.55em; margin: 0 0.1em 0 0.15em; background: var(--c); box-shadow: 0 0 0 0.12em #0b1020; }
+.g-editthanks .ed b { font-weight: inherit; color: #3a4370; }
+.g-editthanks .ed span { animation: g-editthanks-in 0.15s steps(3); }
+/* The line being typed: an empty box, its number, a blinking caret. */
+.g-editthanks .ed.next { --c: #fff; }
+.g-editthanks .ed.next b { color: #7c86b0; }
+.g-editthanks .caret { width: 0.5em; height: 1em; background: #0b1020; animation: g-editthanks-blink 0.9s steps(1) infinite; }
+.g-editthanks .ed.nvm { --c: var(--purple); }
+.g-editthanks .ed.nvm span { color: #646e9c; text-decoration: line-through; text-decoration-thickness: 0.12em; }
+.g-editthanks .ed:nth-last-child(n + 5) { display: none; }
+
+/* The key: each pad's thing on a card of its own, in the pad's colour, right above the pad. */
+.g-editthanks .key { flex: none; align-self: stretch; display: flex; gap: 0.6em; margin-top: 0.3em; }
+.g-editthanks .key.locked { opacity: 0.35; }
+.g-editthanks .plate { flex: 1; display: flex; justify-content: center; padding: 0.3em 0.3em 0.5em; background: var(--c); box-shadow: 0 0 0 0.18em #0b1020, inset 0 -0.25em 0 var(--cd), 0.25em 0.3em 0 0.18em #0b102055; }
+.g-editthanks .chip { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; max-width: 6em; height: 2.9em; background: #fff; box-shadow: 0 0 0 0.15em #0b1020; }
+.g-editthanks .chip b { font-size: 1.15em; font-weight: inherit; line-height: 0.9; color: #c8323c; }
+/* Stuck on one, or just got it wrong: its picture hops. */
+.g-editthanks .plate.nudge { box-shadow: 0 0 0 0.18em #0b1020, inset 0 -0.25em 0 var(--cd), 0 0 0 0.32em #fff, 0 0 0 0.45em #0b1020; animation: g-editthanks-hop 0.4s steps(1) infinite; }
+
+/* A taller stage shows more of the edits: one more line for every line of room. */
+@container (min-height: 24.1em) { .g-editthanks .edits { --n: 5; } .g-editthanks .ed:nth-last-child(5) { display: flex; } }
+@container (min-height: 25.6em) { .g-editthanks .edits { --n: 6; } .g-editthanks .ed:nth-last-child(6) { display: flex; } }
+@container (min-height: 27.1em) { .g-editthanks .edits { --n: 7; } .g-editthanks .ed:nth-last-child(7) { display: flex; } }
+/* A tall phone: OP, the comment and the key go up a size before more lines are added. */
+@container (min-height: 27.7em) {
+  .g-editthanks .top .actor { font-size: 1.2em; }
+  .g-editthanks .rx-comment { --ts: 1.5; }
+  .g-editthanks .key { font-size: 1.15em; }
+  .g-editthanks .edits { --n: 6; }
+  .g-editthanks .ed:nth-last-child(7) { display: none; }
+}
+@container (min-height: 29.2em) { .g-editthanks .edits { --n: 7; } .g-editthanks .ed:nth-last-child(7) { display: flex; } }
+@container (min-height: 30.7em) { .g-editthanks .edits { --n: 8; } .g-editthanks .ed:nth-last-child(8) { display: flex; } }
+@container (min-height: 32.2em) { .g-editthanks .edits { --n: 9; } .g-editthanks .ed:nth-last-child(9) { display: flex; } }
+@container (min-height: 33.7em) { .g-editthanks .edits { --n: 10; } .g-editthanks .ed:nth-last-child(10) { display: flex; } }
+@container (min-height: 35.2em) { .g-editthanks .edits { --n: 11; } .g-editthanks .ed:nth-last-child(11) { display: flex; } }
+
+/* A wide stage: OP and the score stand beside the comment, which always shows seven lines. */
+@container (min-aspect-ratio: 4 / 3) {
+  .g-editthanks .scene { display: grid; grid-template: 'a top card b' 1fr 'key key key key' auto / 1fr auto minmax(0, 22em) 1fr; align-items: center; column-gap: 1.6em; row-gap: 0.6em; }
+  .g-editthanks .top { grid-area: top; width: auto; flex-direction: column; align-items: center; gap: 0.7em; padding: 0; margin: 0; }
+  .g-editthanks .top .actor { font-size: 1.25em; }
+  .g-editthanks .side { flex: none; max-width: 9em; align-items: center; padding: 0; }
+  .g-editthanks .rx-comment { --ts: 1.4; grid-area: card; width: 100%; }
+  .g-editthanks .key { grid-area: key; margin: 0; font-size: 1em; }
+  .g-editthanks .edits { --n: 7; }
+  .g-editthanks .ed:nth-last-child(-n + 7) { display: flex; }
+  .g-editthanks .ed:nth-last-child(n + 8) { display: none; }
+}
+
+@keyframes g-editthanks-jolt { 0% { transform: translateY(-0.3em); } 50% { transform: translateY(0.12em); } }
+@keyframes g-editthanks-drop { from { transform: translateY(-7em); } }
+@keyframes g-editthanks-fly { from { transform: translate(var(--fx), var(--fy)); } }
+@keyframes g-editthanks-in { from { transform: translateX(-0.9em); opacity: 0; } }
+@keyframes g-editthanks-blink { 50% { opacity: 0; } }
+@keyframes g-editthanks-hop { 50% { transform: translateY(-0.45em); } }
+@keyframes g-editthanks-yay { 50% { transform: translateY(-0.4em); } }
