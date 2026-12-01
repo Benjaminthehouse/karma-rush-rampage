@@ -1,49 +1,61 @@
 .g-fridaydeploy { justify-content: space-between !important; gap: 0.7em !important; padding: 1.1em 0.8em 0.5em !important; }
 
-/* A tear-off calendar on the wall: the top sheet over the pages still to come. */
-.g-fridaydeploy .cal { position: relative; width: min(100%, 18em); flex: 1 1 auto; max-height: 25em; display: flex; flex-direction: column; padding-bottom: 1.1em; }
+/* A tear-off calendar on the wall: the top sheet over the pages still to come. It hangs in front
+   of the desk, so a launch climbs behind it and never crosses the page being read. */
+.g-fridaydeploy .cal { position: relative; z-index: 1; width: min(100%, 18em); flex: 1 1 auto; max-height: 22em; display: flex; flex-direction: column; padding-bottom: 1.1em; }
 .g-fridaydeploy .sheet { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 0.3em; padding: 0 0.7em 1.35em; background: #fff; color: #0b1020; box-shadow: 0 -0.2em 0 0 #0b1020, -0.2em 0 0 0 #0b1020, 0.2em 0 0 0 #0b1020, 0 0.2em 0 0 #0b1020, 0 0.55em 0 0 #c4cbe4, -0.2em 0.55em 0 0 #0b1020, 0.2em 0.55em 0 0 #0b1020, 0 0.75em 0 0 #0b1020, 0.5em 1.1em 0 0 #0b102044; }
-.g-fridaydeploy .head { position: relative; align-self: stretch; margin: 0 -0.875em; padding: 0.3em 0; background: var(--purple); color: #fff; border-bottom: 0.25em solid #0b1020; font-size: 0.8em; letter-spacing: 0.3em; text-align: center; }
+.g-fridaydeploy .head { position: relative; align-self: stretch; margin: 0 -0.875em; padding: 0.3em 0; background: var(--purple); color: #fff; border-bottom: 0.25em solid #0b1020; font-size: 0.9em; letter-spacing: 0.3em; text-align: center; }
 .g-fridaydeploy .head::before, .g-fridaydeploy .head::after { content: ''; position: absolute; top: -0.9em; width: 0.6em; height: 1.5em; background: #c4cbe4; box-shadow: 0 0 0 0.2em #0b1020; }
 .g-fridaydeploy .head::before { left: 20%; }
 .g-fridaydeploy .head::after { right: 20%; }
 .g-fridaydeploy .day { flex: 1 1 3.4em; display: grid; place-items: center; }
 .g-fridaydeploy .day b { font-size: calc(26em / var(--n, 6)); line-height: 1; white-space: nowrap; }
-.g-fridaydeploy .cap { min-height: 2.2em; display: grid; place-items: center; font-size: 1.05em; line-height: 1; text-align: center; color: #3a4370; }
+/* The joke under the day: one line, dark and big enough to catch in half a second. */
+.g-fridaydeploy .cap { align-self: stretch; font-size: 1.3em; line-height: 1.2; text-align: center; white-space: nowrap; color: #0b1020; }
 
 /* The button to press is the colour of this one; the dots say left, middle or right. */
 .g-fridaydeploy .btn { position: relative; width: 100%; flex: 1 1 2.3em; max-height: 3.2em; margin-top: 0.45em; display: flex; align-items: center; justify-content: center; gap: 0.35em; background: var(--c); color: #0b1020; font-size: 1.4em; letter-spacing: 0.06em; box-shadow: 0 -0.14em 0 0 #0b1020, -0.14em 0 0 0 #0b1020, 0.14em 0 0 0 #0b1020, 0 0.14em 0 0 #0b1020, 0 0.42em 0 0 var(--cd), -0.14em 0.42em 0 0 #0b1020, 0.14em 0.42em 0 0 #0b1020, 0 0.56em 0 0 #0b1020; }
 .g-fridaydeploy .which { display: flex; padding: 0.22em 0.25em; background: #fff; box-shadow: 0 0 0 0.1em #0b1020; font-size: 0.95em; }
-.g-fridaydeploy .glint { position: absolute; left: -0.6em; top: -0.7em; visibility: hidden; filter: drop-shadow(0.06em 0.06em 0 #0b1020); }
-.g-fridaydeploy .glint + .glint { left: auto; top: auto; right: -0.6em; bottom: -0.9em; animation-delay: 0.2s; }
-.g-fridaydeploy .btn.shiny { background: linear-gradient(110deg, #0000 44%, #fff 44% 50%, #0000 50%) 120% 0 / 300% 100% no-repeat, var(--c); animation: g-fridaydeploy-tempt 0.5s steps(5) infinite; }
+/* Tempting: a white bar sweeps across in steps, the button hops, two sparkles take turns. */
+.g-fridaydeploy .glint { position: absolute; left: -0.5em; top: -0.55em; visibility: hidden; }
+.g-fridaydeploy .glint + .glint { left: auto; top: auto; right: -0.5em; bottom: -0.95em; animation-delay: 0.2s; }
+.g-fridaydeploy .btn.shiny { background: linear-gradient(90deg, #0000 42%, #fff 42% 48%, #0000 48%) 120% 0 / 300% 100% no-repeat, var(--c); animation: g-fridaydeploy-tempt 0.5s steps(5) infinite; }
 .g-fridaydeploy .btn.shiny::after { content: ''; position: absolute; inset: -0.32em -0.3em -0.76em; border: 0.14em dashed var(--gold); filter: drop-shadow(0.05em 0.05em 0 #0b1020); }
-.g-fridaydeploy .btn.shiny .glint { visibility: visible; animation: g-fridaydeploy-twinkle 0.4s steps(2) infinite; }
+.g-fridaydeploy .btn.shiny .glint { visibility: visible; animation: g-fridaydeploy-twinkle 0.4s steps(1) infinite; }
 
-.g-fridaydeploy .rocket { position: absolute; right: 0.9em; bottom: 2.6em; opacity: 0; pointer-events: none; }
-.g-fridaydeploy .rocket.fly { animation: g-fridaydeploy-fly 0.4s steps(8); }
-.g-fridaydeploy .puff { position: absolute; right: 2.1em; bottom: 1.2em; }
-
-/* PROD IS DOWN: the stage goes red and this covers the page while the pager buzzes. */
-.g-fridaydeploy .outage { position: absolute; inset: 0 0 1.1em; padding: 0.6em; background: #0b1020; color: #fff; box-shadow: 0 0 0 0.25em var(--gold), 0 0 0 0.45em #0b1020, 0.9em 0.9em 0 0 #0b102055; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6em; text-align: center; visibility: hidden; }
+/* PROD IS DOWN: the stage goes red and this covers the page, with on-call's reply under it. */
+.g-fridaydeploy .outage { position: absolute; inset: 0 0 1.1em; padding: 0.6em; background: #0b1020; color: #fff; box-shadow: 0 0 0 0.25em var(--gold), 0 0 0 0.45em #0b1020, 0.9em 0.9em 0 0 #0b102055; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5em; text-align: center; visibility: hidden; }
 .g-fridaydeploy.scene-danger .outage { visibility: visible; }
 .g-fridaydeploy.scene-danger .sheet, .g-fridaydeploy.scene-danger .btn.shiny .glint { visibility: hidden; }
 .g-fridaydeploy .outage b { font-size: 3em; line-height: 0.95; color: var(--gold); }
-.g-fridaydeploy .outage em { font-style: normal; color: var(--red); }
-.g-fridaydeploy .pager { display: flex; align-items: center; gap: 0.5em; animation: g-fridaydeploy-buzz 0.08s steps(2) infinite; }
+.g-fridaydeploy .outage em { font-style: normal; font-size: 1.2em; color: var(--red); }
+.g-fridaydeploy .outage .rx-comment { align-self: stretch; margin-top: 0.3em; }
+.g-fridaydeploy .outage .rx-who { font-size: 0.8em; }
+.g-fridaydeploy .outage .rx-text { font-size: 1.15em; }
+.g-fridaydeploy .pager { animation: g-fridaydeploy-buzz 0.08s steps(2) infinite; }
 
 /* The desk: you, what you have shipped, and the prod server. */
-.g-fridaydeploy .desk { flex: none; width: min(100%, 22em); display: flex; align-items: flex-end; gap: 0.5em; }
-.g-fridaydeploy .shipped { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.25em; }
-.g-fridaydeploy .pile { min-height: 3.2em; display: flex; flex-wrap: wrap-reverse; justify-content: center; gap: 0.12em; }
+.g-fridaydeploy .desk { position: relative; flex: none; width: min(100%, 22em); display: flex; align-items: flex-end; gap: 0.5em; }
+/* Where a dodged Friday's cheer rises from: the middle of the desk's top edge, so the longest line
+   stays on a phone and clear of the Dev's face. */
+.g-fridaydeploy .say { position: absolute; left: 50%; top: 0; }
+.g-fridaydeploy .shipped { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.25em; }
+/* Three rows of six, filled from the bottom. Its box never grows, so neither does the desk. */
+.g-fridaydeploy .pile { width: 7em; max-width: 100%; height: 3.87em; display: flex; flex-wrap: wrap-reverse; align-content: flex-start; justify-content: center; gap: 0.12em 0.11em; }
 .g-fridaydeploy .note { background: #0b1020; color: var(--gold); padding: 0.1em 0.6em; white-space: nowrap; }
+/* A deploy lifts off the pile and climbs behind the calendar. */
+.g-fridaydeploy .rocket { position: absolute; left: 50%; bottom: 1.4em; margin-left: -1.35em; opacity: 0; pointer-events: none; }
+.g-fridaydeploy .rocket.fly { animation: g-fridaydeploy-fly 0.45s; }
+.g-fridaydeploy .puff { position: absolute; left: 50%; bottom: 2.7em; }
 .g-fridaydeploy .server { position: relative; flex: none; display: flex; }
 .g-fridaydeploy .fire { position: absolute; left: 50%; bottom: 82%; margin-left: -1.3em; visibility: hidden; }
 .g-fridaydeploy.scene-danger .fire { visibility: visible; animation: g-fridaydeploy-burn 0.2s steps(1) infinite; }
 .g-fridaydeploy.scene-danger .server { animation: g-fridaydeploy-buzz 0.08s steps(2) infinite; }
+/* The Dev's glasses, for a Friday dodged: drawn in the shared cast, not yet wired up there. */
+.g-fridaydeploy .actor.dev i.cool { background-image: url('../kit/art/dev-cool.png'); }
 
-@keyframes g-fridaydeploy-tempt { 50% { transform: scale(1.04); } to { background-position: -60% 0, 0 0; } }
-@keyframes g-fridaydeploy-twinkle { 50% { transform: scale(0.5) rotate(45deg); } }
-@keyframes g-fridaydeploy-fly { from { opacity: 1; } to { opacity: 0; transform: translateY(-12em); } }
+@keyframes g-fridaydeploy-tempt { 50% { transform: translateY(-0.1em); } to { background-position: -60% 0, 0 0; } }
+@keyframes g-fridaydeploy-twinkle { 50% { opacity: 0; } }
+@keyframes g-fridaydeploy-fly { from { opacity: 1; animation-timing-function: steps(2); } 30% { opacity: 1; transform: translateY(-0.8em); animation-timing-function: steps(6); } to { opacity: 1; transform: translateY(-16em); } }
 @keyframes g-fridaydeploy-buzz { 50% { transform: translateX(0.14em); } }
-@keyframes g-fridaydeploy-burn { 50% { transform: scaleX(-1) scaleY(1.15); } }
+@keyframes g-fridaydeploy-burn { 50% { transform: scaleX(-1) translateY(-0.15em); } }
