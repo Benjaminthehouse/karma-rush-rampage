@@ -222,6 +222,9 @@ async function straightInCheck() {
   await page.waitForSelector('#card.card-start', { timeout: 6000 }).catch(() => shellProblems.push('straight in: an unplayed day did not open on GET READY'));
   expect((await pads(page)) === 'GO!|GO!|GO!', `straight in: the pads do not all read GO! (${await pads(page)})`);
   expect(await page.evaluate(() => document.getElementById('menu').hidden), 'straight in: the menu is showing under GET READY');
+  // The rivals are drawn cast (the regulars) or neutral NPC heads on a plate: never an old blob face.
+  expect(await page.evaluate(() => [...document.querySelectorAll('#card .vs-cell .av')].every((a) => a.querySelector('.actor.drawn, .actor.automod'))), 'cast: a GET READY rival is not drawn with the cast');
+  expect(await page.evaluate(() => /RACING THE REGULARS|RACING TODAY|YOU ARE RACING/.test(document.getElementById('card').textContent)), 'cast: GET READY does not say who is being raced');
   // The MENU link leaves without starting anything; RUSH from the menu starts at once.
   await page.click('#card .menu-link');
   await page.waitForTimeout(200);
@@ -229,6 +232,7 @@ async function straightInCheck() {
   expect(await page.evaluate(() => /^build \d+/.test(document.getElementById('build').textContent) && !/build/.test(document.getElementById('menu-day').textContent)), 'menu: the build number is not in its corner (or is still in the headline)');
   expect(await page.evaluate(() => document.getElementById('settings-panel').hidden), 'menu: the settings are not behind the gear');
   expect(await page.evaluate(() => [...document.querySelectorAll('.choice')].map((c) => c.dataset.pad).join('') === '012'), 'menu: the rows are not in pad order');
+  expect(await page.evaluate(() => document.querySelectorAll('#menu .cast-row .actor').length === 8), 'menu: the cast is not standing at its foot');
   await page.close();
 
   const run = await fresh();
@@ -245,6 +249,8 @@ async function straightInCheck() {
   await run.waitForTimeout(150);
   expect(await run.evaluate(() => [...document.querySelectorAll('#card .shout span')].every((s) => s.classList.contains('in')) && document.querySelector('#card .how').classList.contains('in')), 'tap anywhere: a tap during the shout did not finish the words');
   expect(await run.evaluate(() => /TAP TO START/.test(document.getElementById('card').textContent)), 'title card: the prompt does not say TAP TO START');
+  expect(await run.evaluate(() => !!document.querySelector('#card .card-foot .star .actor')), 'title card: the game\u2019s star is not standing on it');
+  expect(await run.evaluate(() => !!document.querySelector('#race .racer .av .actor')), 'race strip: the faces are not drawn with the cast');
   await tapArena(run); // go
   await run.waitForFunction(() => document.getElementById('card').hidden, null, { timeout: 1500 }).catch(() => shellProblems.push('tap anywhere: a tap on the title card did not start the round'));
   const top1 = (await run.locator('#arena').boundingBox()).y;
@@ -269,6 +275,7 @@ async function retryCheck() {
   const a = await open(`smokeretry${port}`);
   expect(/^KEEP \d+\|RETRY\|RETRY$/.test(await pads(a)), `retry: the pads are not KEEP <score> / RETRY / RETRY (${await pads(a)})`);
   expect(/Free do-over/.test(await a.evaluate(() => document.getElementById('card').textContent)), 'retry: the card does not say Free do-over.');
+  expect(await a.evaluate(() => !!document.querySelector('#card.card-retry .star .actor.modbear')), 'retry: the game\u2019s star is not on the retry card');
   await a.click('#card .ready');
   await a.waitForSelector('#card.card-intro', { timeout: 2000 }).catch(() => shellProblems.push('retry: tapping the blinking box did not retry'));
   await a.close();
@@ -277,6 +284,7 @@ async function retryCheck() {
   await b.waitForTimeout(200);
   expect((await pads(b)) === 'TYPE|SEND|TYPE', `retry: after KEEP the pads still say ${await pads(b)}`);
   await b.waitForTimeout(1100); // the verdict is in
+  expect(await b.evaluate(() => !!document.querySelector('#card.card-result .judge .actor.op')), 'result: OP is not reacting on the result card');
   const t0 = Date.now();
   await tapArena(b);
   await b.waitForSelector('#card.card-intro', { timeout: 2500 }).catch(() => shellProblems.push('result: a tap after the verdict did not skip the result card'));

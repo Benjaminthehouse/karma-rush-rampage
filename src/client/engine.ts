@@ -7,13 +7,15 @@ import type { Rival } from '../shared/api';
 import { GAME_META, GO_MS, MAX_ROUND_SCORE, TIMING, hashStr, mulberry32, timeline, type Phase, type Round } from '../shared/daily';
 import { FLAGS } from '../shared/flags';
 import { fmt } from './api';
-import { avatar, shortName } from './avatar';
+import { avatar, react, shortName } from './avatar';
 import { createBot } from './bot';
 import { createFx } from './fx';
+import { actor, type Actor, type ActorMood } from './kit/cast';
 import { BEAT_SYNC, COLOR, beatMs, clamp1000, h, type Btn, type GameInst } from './games/common';
 import { GAMES } from './games/registry.gen';
 import { FIXED_NOTES, HIT_GOOD, HIT_VOICE, ON_THE_BEAT } from './hits';
 import { music, sfx } from './sfx';
+import { starOf } from './stars';
 import { voice } from './voice';
 
 /** A paced round scoring under this did not click with the player: it earns one free retry. */
@@ -102,12 +104,36 @@ export function standings(me: string, mine: number[], rivals: Rival[], through: 
     const bar = h('i');
     bar.style.width = `${Math.max(2, (r.total / max) * 100)}%`;
     const name = h('span', 'who', r.you && r.name !== 'you' ? `${r.name} (you)` : r.name);
-    name.prepend(avatar(r.name, { url: r.avatar, bot: r.bot }));
+    const face = avatar(r.name, { url: r.avatar, bot: r.bot });
+    // A house bot sulks once you are past it and grins while it is ahead.
+    if (r.bot) react(face, rows.find((x) => x.you)!.total > r.total ? 'sad' : 'happy');
+    name.prepend(face);
     if (r.bot) name.append(h('em', '', 'bot'));
     li.append(bar, name, h('span', 'pts', r.pending ? `${fmt(r.total)}…` : fmt(r.total)));
     list.append(li);
   });
   return list;
+}
+
+/** On the round's mood for a tier, best to worst: OP's reaction on the result card. */
+const TIER_MOOD: ActorMood[] = ['sad', 'shock', 'idle', 'happy', 'wink'];
+
+/** A cast member standing on a card, bobbing in two steps. `px` is em per art pixel's worth (see actor()). */
+function standee(who: Actor['who'], mood: ActorMood, px: number, cls: string): { el: HTMLElement; face: Actor } {
+  const face = actor(who, { mood, px });
+  const el = h('div', cls);
+  const bob = h('div', 'bob');
+  bob.append(face.el);
+  el.append(bob);
+  return { el, face };
+}
+
+/** Swaps a standee's face and makes it hop once, so the change shows even where the face falls back. */
+function reactStandee(s: { el: HTMLElement; face: Actor }, mood: ActorMood) {
+  s.face.mood(mood);
+  s.face.el.classList.remove('hop');
+  void s.face.el.offsetWidth;
+  s.face.el.classList.add('hop');
 }
 
 /**
@@ -229,7 +255,7 @@ export function runMatch(o: {
   let lastPing = 0;
   let shownScore = -1;
   const raceEl = $('race');
-  let racers: { name: string; you: boolean; el: HTMLElement; bar: HTMLElement; curve: number; at: number }[] = [];
+  let racers: { name: string; you: boolean; bot: boolean; el: HTMLElement; face: HTMLElement; mood: ActorMood; bar: HTMLElement; curve: number; at: number }[] = [];
   let raceShown = '';
   let raceLead = -1;
   const countMs = o.countdown ?? TIMING.countdown;
@@ -260,10 +286,11 @@ export function runMatch(o: {
         const label = h('em', '', n.you ? 'YOU' : shortName(n.name, who.length > 4 ? 7 : 9));
         const text = h('span', 'txt');
         text.append(label, track);
-        el.append(avatar(n.name, { url: n.avatar, bot: n.bot }), text);
+        const face = avatar(n.name, { url: n.avatar, bot: n.bot });
+        el.append(face, text);
         if (n.rank) el.append(h('b', 'rank', `#${n.rank}`));
         // Ghost runs replay as a curve to their recorded score: some start fast, some finish strong.
-        return { name: n.name, you: n.you, el, bar, curve: 0.75 + (hashStr(n.name) % 60) / 100, at: -1 };
+        return { name: n.name, you: n.you, bot: n.bot, el, face, mood: 'idle' as ActorMood, bar, curve: 0.75 + (hashStr(n.name) % 60) / 100, at: -1 };
       });
       raceEl.replaceChildren(...racers.map((r) => r.el));
       raceLead = -1;
@@ -271,6 +298,7 @@ export function runMatch(o: {
     racers.forEach((r) => {
       r.at = -1;
       r.bar.style.transform = 'scaleX(0)';
+      if (r.bot && r.mood !== 'idle') react(r.face, (r.mood = 'idle'));
     });
   }
 
@@ -279,11 +307,19 @@ export function runMatch(o: {
     const row = h('div', 'versus');
     const them = o.rivals().slice(0, 3);
     if (!them.length) return row;
-    row.append(h('span', 'vs-title', them.some((r) => !r.bot) ? 'RACING TODAY’S PLAYERS' : 'RACING THE HOUSE BOTS'));
+    // Racing the day's leader is the headline: their name, big.
+    const top = them.find((r) => !r.bot && r.rank === 1);
+    if (top) {
+      const big = h('div', 'vs-top');
+      big.append(h('span', '', 'YOU ARE RACING'), h('b', '', `u/${shortName(top.name, 16)},`), h('span', '', 'TODAY’S #1'));
+      row.append(big);
+    } else row.append(h('span', 'vs-title', them.some((r) => !r.bot) ? 'RACING TODAY’S PLAYERS' : 'RACING THE REGULARS'));
     const line = h('div', 'vs-line');
     for (const r of them) {
       const cell = h('div', 'vs-cell');
-      cell.append(avatar(r.name, { url: r.avatar, bot: r.bot }), h('b', '', shortName(r.name, 12)), h('small', '', r.rank ? (r.rank === 1 ? '#1 today' : `#${r.rank} today`) : r.bot ? 'bot' : 'live'));
+      const face = avatar(r.name, { url: r.avatar, bot: r.bot });
+      if (r.bot) react(face, 'happy'); // nothing scored yet: the regulars fancy their chances
+      cell.append(face, h('b', '', shortName(r.name, 12)), h('small', '', r.rank ? (r.rank === 1 ? '#1 today' : `#${r.rank} today`) : r.bot ? 'bot' : 'live'));
       line.append(cell);
     }
     row.append(line);
@@ -295,6 +331,7 @@ export function runMatch(o: {
     const rivals = o.rivals();
     let best = 0;
     let lead = -1;
+    const you = Math.round(Math.max(0, Math.min(1000, mine)) / 5);
     for (const r of racers) {
       let v = mine;
       if (!r.you) {
@@ -308,6 +345,11 @@ export function runMatch(o: {
       if (at > best) {
         best = at;
         lead = racers.indexOf(r);
+      }
+      if (r.bot) {
+        // A house bot is shocked the moment you pass it, and pleased while it leads you.
+        const mood: ActorMood = you > at ? 'shock' : at > you ? 'happy' : r.mood;
+        if (mood !== r.mood) react(r.face, (r.mood = mood), mood === 'shock');
       }
       if (at === r.at) continue;
       r.at = at;
@@ -412,7 +454,9 @@ export function runMatch(o: {
     const foot = h('div', 'card-foot');
     const prompt = h('div', 'card-prompt');
     if (readyEl) prompt.append(readyEl);
-    foot.append(h('div', 'star'), prompt);
+    const cast = starOf(round.id);
+    const star = standee(cast.who, 'idle', 0.42, 'star');
+    foot.append(star.el, prompt);
     showCard('intro', top, foot);
 
     const lead = 450;
@@ -433,7 +477,11 @@ export function runMatch(o: {
     spans.forEach((s, i) =>
       cues.push({
         at: lead + i * cadence,
-        show: () => s.classList.add('in'),
+        show: () => {
+          s.classList.add('in');
+          // The star pulls its face as the last word lands.
+          if (i === spans.length - 1) reactStandee(star, cast.mood === 'idle' ? 'happy' : cast.mood);
+        },
         sound: () => {
           sfx.slam(i);
           // All three pads light together on each word: a red, green, blue ripple would read
@@ -574,15 +622,20 @@ export function runMatch(o: {
       // The blinking box looks like a button, so it is one: the retry.
       const again = h('div', 'ready in', 'TAP TO RETRY');
       again.dataset.pad = '1';
-      showCard(
-        'retry',
+      const top = h('div', 'card-top');
+      top.append(
         h('div', 'eyebrow', meta.title),
         h('div', 'oops', 'NO WORRIES!'),
         h('p', 'why', 'Free do-over.'),
         h('p', 'how in', meta.how),
-        ...(legendWorthShowing(meta.labels) ? [legend] : []),
-        again
+        ...(legendWorthShowing(meta.labels) ? [legend] : [])
       );
+      // The same star as on the title card, cheering the do-over on.
+      const foot = h('div', 'card-foot');
+      const prompt = h('div', 'card-prompt');
+      prompt.append(again);
+      foot.append(standee(starOf(round.id).who, 'happy', 0.42, 'star').el, prompt);
+      showCard('retry', top, foot);
       o.setPads([`KEEP ${fmt(score)}`, 'RETRY', 'RETRY']);
       hud();
       hold('retry', ph.start + 1);
@@ -594,7 +647,11 @@ export function runMatch(o: {
     const num = h('div', 'round-score', '+0');
     const verdict = h('div', `rating t${tr}`, TIERS[tr]);
     const box = h('div', 'standings-box');
-    showCard('result', h('div', 'eyebrow', meta.title), num, verdict, box);
+    // OP watches the count, then reacts to the verdict as it stamps in.
+    const op = standee('op', 'peep', 0.24, 'judge');
+    const head = h('div', 'result-head');
+    head.append(op.el, num);
+    showCard('result', h('div', 'eyebrow', meta.title), head, verdict, box);
     hud();
     for (let i = 1; i <= 14; i++) {
       cues.push({
@@ -608,6 +665,7 @@ export function runMatch(o: {
       show: () => {
         verdict.classList.add('in');
         num.classList.add('landed');
+        reactStandee(op, TIER_MOOD[tr]);
       },
       sound: () => {
         sfx.result(tr - 1);

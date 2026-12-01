@@ -4,9 +4,13 @@ import { GAME_META, MAX_TOTAL, prettyDay, roundsFromIds, untilNextDay } from '..
 import { api, fmt } from './api';
 import { avatar } from './avatar';
 import { h } from './games/common';
+import { castRow } from './stars';
 import { track } from './track';
 
 const $ = (id: string) => document.getElementById(id)!;
+
+// The whole cast at the foot of the splash, waiting to play.
+$('s-feed').after(castRow());
 
 function board(init: InitResponse) {
   const list = $('s-board');

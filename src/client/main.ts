@@ -11,7 +11,8 @@ import { GAME_IDS, GAME_META, GO_MS, MAX_TOTAL, ROUNDS, TIMING, botRounds, clamp
 import { FLAGS } from '../shared/flags';
 import { RUSH_POOL } from '../shared/schedule';
 import { ApiError, BACKOFF_MS, api, fmt } from './api';
-import { avatar, shortName } from './avatar';
+import { avatar, react, shortName } from './avatar';
+import { castRow } from './stars';
 import { legendWorthShowing, rating, runMatch, standings, type Match } from './engine';
 import { createFx } from './fx';
 import { h, type Btn } from './games/common';
@@ -90,8 +91,11 @@ function setPads(labels: [string, string, string], actions?: ((() => void) | nul
 
 const held = [false, false, false];
 /** Shown on the menu so a tester can tell which build they are looking at. */
-const BUILD = 85;
+const BUILD = 86;
 let dayLine = '';
+// The whole cast stands at the foot of the menu.
+$('menu-me').after(castRow());
+
 /** The menu's status line, with the audio state so "no sound" can be told apart by cause. */
 function paintStatus() {
   if (dayLine) {
@@ -562,7 +566,7 @@ async function solo(kind: 'daily' | 'practice', lineup: Round[], rivals: Rival[]
   if (!init) return menu();
   const title = `TODAY’S RUSH · ${prettyDay(init.day)}`;
   if (offline) {
-    final({ kind: title, lineup, rounds, total, badges: ['Demo: play it again any time'], raced: rivals, boardTitle: 'You vs the house bots', board: standings(myName(), rounds, rivals, rounds.length, init?.avatar) });
+    final({ kind: title, lineup, rounds, total, badges: ['Demo: play it again any time'], raced: rivals, boardTitle: 'You vs the regulars', board: standings(myName(), rounds, rivals, rounds.length, init?.avatar) });
     return;
   }
   if (!init.username) {
@@ -772,7 +776,10 @@ function raceRecap(total: number, rivals: Rival[]): HTMLElement {
   for (const r of them) {
     const won = total > sum(r);
     const cell = h('div', `vs-cell ${won ? 'won' : 'lost'}`);
-    cell.append(avatar(r.name, { url: r.avatar, bot: r.bot }), h('b', '', shortName(r.name, 12)), h('small', '', `${won ? 'beaten' : 'ahead'} · ${fmt(sum(r))}`));
+    const face = avatar(r.name, { url: r.avatar, bot: r.bot });
+    // The regulars take it personally: sad when beaten, smug when they stayed ahead.
+    if (r.bot) react(face, won ? 'sad' : 'happy');
+    cell.append(face, h('b', '', shortName(r.name, 12)), h('small', '', `${won ? 'beaten' : 'ahead'} · ${fmt(sum(r))}`));
     line.append(cell);
   }
   // The rivals are the day's leader and the middle of the board, so the race says where you stand.
