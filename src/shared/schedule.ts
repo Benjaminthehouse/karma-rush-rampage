@@ -45,9 +45,15 @@ export const RUSH_POOL: string[] = [
   'stonks',
   'tothemoon',
   'upvote',
-  'voidcanvas',
   'worksonmine',
 ];
+
+/**
+ * Games taken out of play for now: never dealt, and not offered in Practice or the Arcade.
+ * They stay loadable, so a day the server already dealt with one in it still plays.
+ * Bring one back by deleting it here (and adding it to RUSH_POOL if it should be dealt).
+ */
+export const SHELVED: string[] = ['voidcanvas'];
 
 /**
  * What the thumbs actually do. `kind` is the feel of a game; the family is the verb a
@@ -141,13 +147,13 @@ export const THEMES: DayTheme[] = [
  * name a game that is not in `RUSH_POOL` yet; it counts from the day it joins the pool.
  */
 export const PACKS: Record<string, string[]> = {
-  lurker: ['sortbynew', 'sortbytop', 'crosspost', 'repostradar', 'firstcomment', 'voidcanvas'],
+  lurker: ['sortbynew', 'sortbytop', 'crosspost', 'repostradar', 'firstcomment'],
   modbear: ['modqueue', 'modmail', 'banevasion', 'flair', 'selfpromo', 'aitaverdict', 'dumpsterfire', 'poll'],
   troll: ['slashs', 'rant', 'controversial', 'rugpull', 'deepfry', 'dodge', 'cookiewall'],
   ape: ['stonks', 'rugpull', 'tothemoon', 'jackpot', 'hypeballoon', 'chartcrime'],
   automod: ['notarobot', 'npccheck', 'sixfingers', 'regenerate', 'haikubot', 'automodsays', 'repostradar'],
   dev: ['fridaydeploy', 'worksonmine', 'servers', 'anypercent', 'popuppanic', 'microwave'],
-  op: ['cakeday', 'oddlystack', 'voidcanvas', 'maincharacter', 'bananascale', 'upvote', 'firstcomment', 'copypasta'],
+  op: ['cakeday', 'oddlystack', 'maincharacter', 'bananascale', 'upvote', 'firstcomment', 'copypasta'],
 };
 
 /** One slot of a hand-picked day: a game, or `[first choice, fallback]`. */
@@ -170,7 +176,7 @@ export const FEATURED: Record<string, FeaturedEntry[]> = {
   '2026-12-10': ['npccheck', 'selfpromo', ['ratelimit', 'jackpot'], 'haikubot', 'notarobot'], // Bot Or Not Thursday
   '2026-12-11': ['fridaydeploy', 'worksonmine', 'hypeballoon', 'aitaverdict', 'anypercent'], // Read-Only Friday
   '2026-12-12': ['firstcomment', ['editthanks', 'repostradar'], 'oddlystack', 'maincharacter', 'upvote'], // Caturday
-  '2026-12-13': ['voidcanvas', ['dontbreak', 'flair'], 'dodge', 'crosspost', 'sortbynew'], // Lurker Sunday
+  '2026-12-13': ['sideeye', ['dontbreak', 'flair'], 'dodge', 'crosspost', 'sortbynew'], // Lurker Sunday
   '2026-12-14': ['dumpsterfire', 'cakeday', 'npccheck', 'automodsays', 'modqueue'], // Mod Monday
   '2026-12-15': ['deepfry', 'slashs', ['ninjaedit', 'worksonmine'], ['banevasion', 'copypasta'], 'anypercent'], // Troll Tuesday
   '2026-12-16': ['haikubot', 'bananascale', 'jackpot', ['editthanks', 'aitaverdict'], 'stonks'], // Stonks Wednesday

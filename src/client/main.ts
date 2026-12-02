@@ -8,7 +8,7 @@ import {
   type Rival,
 } from '../shared/api';
 import { GAME_IDS, GAME_META, GO_MS, MAX_TOTAL, TIMING, botRounds, dayKey, lineupFor, partyClock, prettyDay, roundsFromIds, untilNextDay, type Round } from '../shared/daily';
-import { RUSH_POOL } from '../shared/schedule';
+import { RUSH_POOL, SHELVED } from '../shared/schedule';
 import { api, fmt } from './api';
 import { avatar, shortName } from './avatar';
 import { rating, runMatch, standings, type Match } from './engine';
@@ -18,6 +18,9 @@ import { settings } from './settings';
 import { sfx } from './sfx';
 import { track } from './track';
 import { voice } from './voice';
+
+/** Every game a player can meet: all of them except the ones shelved for now. */
+const PLAYABLE = GAME_IDS.filter((id) => !SHELVED.includes(id));
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -71,7 +74,7 @@ function setPads(labels: [string, string, string], actions?: ((() => void) | nul
 
 const held = [false, false, false];
 /** Shown on the menu so a tester can tell which build they are looking at. */
-const BUILD = 100;
+const BUILD = 101;
 let dayLine = '';
 /** The menu's status line, with the audio state so "no sound" can be told apart by cause. */
 function paintStatus() {
@@ -278,7 +281,7 @@ const globalFx = createFx($('app'), $('fxg'));
 function menu() {
   stopParty();
   show('menu');
-  $('menu-count').textContent = `Today’s five, out of ${GAME_IDS.length} mini-games`;
+  $('menu-count').textContent = `Today’s five, out of ${PLAYABLE.length} mini-games`;
   const played = !!init?.myRun;
   if (init) {
     dayLine = `${prettyDay(init.day)} · ${fmt(init.players)} played`;
@@ -347,7 +350,7 @@ function practiceMenu() {
   setChoices([
     ['BACK', 'To the main menu'],
     ['RANDOM FIVE', 'Five surprise games in a row'],
-    ['ARCADE', `Pick any of the ${GAME_IDS.length} games and practise it`],
+    ['ARCADE', `Pick any of the ${PLAYABLE.length} games and practise it`],
   ]);
   setPads(['BACK', 'RANDOM 5', 'ARCADE'], [menu, practice, arcade]);
   onMainMenu = false;
@@ -368,7 +371,7 @@ const best: Record<string, number> = (() => {
 
 function arcade() {
   show('arcade');
-  const ids = [...GAME_IDS].sort((a, b) => GAME_META[a].title.localeCompare(GAME_META[b].title));
+  const ids = [...PLAYABLE].sort((a, b) => GAME_META[a].title.localeCompare(GAME_META[b].title));
   arcadeAt = (arcadeAt + ids.length) % ids.length;
   const id = ids[arcadeAt];
   const meta = GAME_META[id];
@@ -517,7 +520,7 @@ function practice() {
   const rivals: Rival[] = botRounds(seed).map((b) => ({ ...b, bot: true }));
   // Dev aid: `?games=upvote,dodge` forces the practice lineup.
   const forced = (params.get('games') ?? '').split(',').filter((g) => GAME_META[g]);
-  const lineup = lineupFor(seed).map((r, i) => (forced[i] ? { ...r, id: forced[i] } : r));
+  const lineup = lineupFor(seed, PLAYABLE).map((r, i) => (forced[i] ? { ...r, id: forced[i] } : r));
   void solo('practice', lineup, rivals);
 }
 
