@@ -1,5 +1,5 @@
 import './dodge.css';
-import { actor, clamp1000, defineSprite, h, pulse, randBtn, shuffled, sprite, type ActorMood, type Btn, type GameFactory } from './common';
+import { actor, clamp1000, COLOR, defineSprite, h, randBtn, shuffled, sprite, type ActorMood, type Btn, type GameFactory } from './common';
 
 // A purple downvote bomb: a lit fuse and a white down arrow on the casing.
 defineSprite('dodge-bomb', `
@@ -20,9 +20,10 @@ kPppwwwwpPPk
 export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx }) => {
   const FALL = 1250 - level * 90; // ms from the far end of the lane to the player
   const gap = 800 - level * 80;
-  // An upvote is caught like a coin: the moment it touches OP while OP is in its lane, judged
-  // from where the two really are on screen. A bomb is still judged only at the one instant
-  // it is level with OP (p = 1), the forgiving way round.
+  // An upvote is caught like a coin: the moment it touches OP while OP is in its lane. Where
+  // that is (as a share of the climb) is measured once, on the first frame, so nothing is
+  // measured while the round runs. A bomb is still judged only at the one instant it is
+  // level with OP (p = 1), the forgiving way round.
   // Whatever is not caught flies on past OP and fades out quickly, so nothing seems to pass
   // through OP.
   const FADE = 0.15;
@@ -49,12 +50,19 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
     wrap.append(l);
     return l;
   });
-  const diver = h('div', 'diver');
+  // An arrow that never moves, used once to measure where a climbing arrow meets OP.
+  const probe = h('div', 'carrier probe');
+  probe.append(sprite('up', { tone: 'green', px: 0.27 }));
+  lanes[0].append(probe);
+  const diver = h('div', 'diver at-1');
   const op = actor('op', { px: 0.36 });
   diver.append(h('i', 'arm l'), op.el, h('i', 'arm r'));
   const karma = h('div', 'karma', '0');
+  // The pop of a caught upvote, like a collected coin: one arrow per lane waits over OP,
+  // unseen, and a catch sends the right one spinning up in front of OP.
+  const pops = ([0, 1, 2] as Btn[]).map((b) => sprite('up', { tone: COLOR[b], px: 0.27 }, `coinpop at-${b}`));
   wrap.prepend(air);
-  wrap.append(diver, karma);
+  wrap.append(diver, karma, ...pops);
   root.append(wrap);
 
   let prevUp = 1;
@@ -71,8 +79,10 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
     // Each thing rides a full-height carrier, so moving it is a transform in lane heights.
     const add = (lane: Btn, what: 'up' | 'down') => {
       const el = h('div', `carrier ${what}`);
-      el.append(what === 'up' ? sprite('up', { tone: 'green', px: 0.27 }) : sprite('dodge-bomb', { px: 0.27 }));
-      el.style.visibility = 'hidden';
+      // Each upvote wears the colour of the button for its lane.
+      el.append(what === 'up' ? sprite('up', { tone: COLOR[lane], px: 0.27 }) : sprite('dodge-bomb', { px: 0.27 }));
+      // Waiting below the lane, see-through rather than hidden, so it is already drawn.
+      el.style.opacity = '0';
       lanes[lane].append(el);
       els.push(el);
       lanesOf.push(lane);
@@ -95,20 +105,36 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
   };
   const place = () => (diver.className = `diver at-${lane}`);
   place();
-  // A caught arrow pops up in front of OP: its lane is raised above the diver for a moment.
-  const frontUntil = [0, 0, 0];
+  let touchP = 0;
+  function measure() {
+    const box = wrap.getBoundingClientRect();
+    const art = probe.firstElementChild?.getBoundingClientRect();
+    const o = op.el.getBoundingClientRect();
+    if (!box.height || !art) return;
+    const touchY = o.bottom - box.top - o.height * 0.15;
+    touchP = Math.min(0.98, Math.max(0.5, (art.top - box.top - touchY) / (0.82 * box.height)));
+  }
+  // One-shot animations restart by swapping between two identical copies, which never makes
+  // the browser stop to measure the page (as removing and re-adding one class does).
+  let flip = false;
+  const play = (el: HTMLElement, name: string) => {
+    flip = !flip;
+    el.classList.remove(`${name}-a`, `${name}-b`);
+    el.classList.add(`${name}-${flip ? 'a' : 'b'}`);
+  };
 
   function grab(row: (typeof rows)[number], t: number) {
     row.caught = true;
     got++;
     karma.textContent = String(got - hits);
+    // Collected: the arrow in the lane is gone at once, and its coin pops up over OP.
     const el = row.els[row.lanesOf.indexOf(row.up)];
     el.classList.add('grabbed');
-    frontUntil[row.up] = t + 260;
-    pulse(karma, 'bump');
+    play(pops[row.up], 'coin');
+    play(karma, 'kup');
     look('happy', t, 300);
-    // The coin sound, sparks and +1 come from the arrow itself.
-    good(el.firstElementChild, '+1');
+    // The coin sound, sparks and +1 come from the coin.
+    good(pops[row.up], '+1');
   }
 
   function hit(row: (typeof rows)[number], t: number) {
@@ -116,8 +142,8 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
     karma.textContent = String(got - hits);
     row.els[row.lanesOf.indexOf(lane)].classList.add('boom');
     // Only OP's face and body react: the diver itself never moves except when you press.
-    pulse(op.el, 'shake');
-    pulse(karma, 'shake');
+    play(op.el, 'ouch');
+    play(karma, 'khit');
     look('dead', t, 450);
     fx.burst(op.el, 'purple', 10);
     bad(op.el, 'OUCH');
@@ -129,14 +155,14 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
       place();
     },
     tick(t) {
-      const opBox = op.el.getBoundingClientRect();
+      if (!touchP) measure();
       for (const row of rows) {
         if (row.gone) continue;
         const p = (t - (row.at - FALL)) / FALL;
         if (p < 0) continue;
         if (!row.shown) {
           row.shown = true;
-          row.els.forEach((el) => (el.style.visibility = ''));
+          row.els.forEach((el) => (el.style.opacity = ''));
         }
         if (p >= 1 + FADE) {
           row.gone = true;
@@ -144,23 +170,19 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
           continue;
         }
         const y = `translateY(${(-p * 82).toFixed(2)}%)`;
-        const fade = p > 1 ? String(Math.max(0, 1 - (p - 1) / FADE)) : '';
+        const fade = p > 1 ? String(Math.max(0, 1 - (p - 1) / FADE).toFixed(2)) : '';
         row.els.forEach((el) => {
           if (el.classList.contains('grabbed') || el.classList.contains('boom')) return;
           el.style.transform = y;
           el.style.opacity = fade;
         });
         // Touching OP in its lane catches the upvote at once.
-        if (!row.caught && !row.judged && lane === row.up && p >= 0.4) {
-          const art = row.els[row.lanesOf.indexOf(row.up)].firstElementChild;
-          if (art && art.getBoundingClientRect().top <= opBox.bottom - opBox.height * 0.15) grab(row, t);
-        }
+        if (!row.caught && !row.judged && lane === row.up && p >= (touchP || 0.75)) grab(row, t);
         if (!row.judged && p >= 1) {
           row.judged = true;
           if (!row.caught && row.downs.includes(lane)) hit(row, t);
         }
       }
-      lanes.forEach((l, i) => l.classList.toggle('front', t < frontUntil[i]));
       if (mood !== 'idle' && t >= moodUntil) look('idle', t, 0);
     },
     // A downvote cancels one upvote. (A flat -150 was worth two arrows at level 4, where every
