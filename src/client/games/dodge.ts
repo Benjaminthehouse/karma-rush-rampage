@@ -17,10 +17,25 @@ kPppwwwwpPPk
 ..kkPPPPkk..
 ....kkkk....`);
 
-export const create: GameFactory = ({ root, rng, level, duration, good, bad }) => {
+export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx }) => {
   const FALL = 1250 - level * 90; // ms from the far end of the lane to the player
   const gap = 800 - level * 80;
-  const rows: { at: number; up: Btn; downs: Btn[]; els: HTMLElement[]; lanesOf: Btn[]; shown: boolean; done: boolean }[] = [];
+  // An upvote is caught the moment it reaches OP while OP is in its lane (p from 0.88), not
+  // only at the one instant it is level with OP; that instant (p = 1) still decides a bomb.
+  const CATCH_FROM = 0.88;
+  // Whatever is not caught keeps flying up past OP and out of the top, then is put away.
+  const GONE_AT = 1.4;
+  const rows: {
+    at: number;
+    up: Btn;
+    downs: Btn[];
+    els: HTMLElement[];
+    lanesOf: Btn[];
+    shown: boolean;
+    caught: boolean;
+    judged: boolean;
+    gone: boolean;
+  }[] = [];
 
   // The scene: open sky. OP Cat skydives down three lanes of air; upvotes and downvote
   // bombs rush up from below, and OP slides between lanes to grab one and miss the other.
@@ -63,7 +78,7 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad }) =
     };
     add(up, 'up');
     downs.forEach((d) => add(d, 'down'));
-    rows.push({ at, up, downs, els, lanesOf, shown: false, done: false });
+    rows.push({ at, up, downs, els, lanesOf, shown: false, caught: false, judged: false, gone: false });
   }
 
   let lane: Btn = 1;
@@ -87,38 +102,51 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad }) =
     },
     tick(t) {
       for (const row of rows) {
-        if (row.done) continue;
+        if (row.gone) continue;
         const p = (t - (row.at - FALL)) / FALL;
         if (p < 0) continue;
-        if (p >= 1) {
-          row.done = true;
-          row.els.forEach((el, i) => {
-            if (row.lanesOf[i] === lane) el.classList.add('taken');
-            else el.style.visibility = 'hidden';
-          });
-          if (lane === row.up) {
-            got++;
-            karma.textContent = String(got - hits);
-            pulse(diver, 'bump');
-            look('happy', t, 300);
-            good(diver, '+1');
-          } else if (row.downs.includes(lane)) {
-            hits++;
-            karma.textContent = String(got - hits);
-            // A leftover .bump from an earlier catch outranks .shake and would mute it.
-            diver.classList.remove('bump');
-            pulse(diver, 'shake');
-            look('dead', t, 450);
-            bad(diver, 'OUCH');
-          }
-          continue;
-        }
         if (!row.shown) {
           row.shown = true;
           row.els.forEach((el) => (el.style.visibility = ''));
         }
+        if (!row.caught && !row.judged && p >= CATCH_FROM && lane === row.up) {
+          // Caught: OP grabs it. The arrow is swallowed into OP, sparkles fly, the counter jumps.
+          row.caught = true;
+          got++;
+          karma.textContent = String(got - hits);
+          const el = row.els[row.lanesOf.indexOf(row.up)];
+          el.classList.add('grabbed');
+          diver.classList.remove('shake');
+          pulse(diver, 'bump');
+          pulse(karma, 'bump');
+          look('happy', t, 380);
+          fx.burst(op.el, 'green', 12);
+          good(diver, '+1');
+        }
+        if (!row.judged && p >= 1) {
+          row.judged = true;
+          if (!row.caught && row.downs.includes(lane)) {
+            hits++;
+            karma.textContent = String(got - hits);
+            row.els[row.lanesOf.indexOf(lane)].classList.add('boom');
+            // A leftover .bump from an earlier catch outranks .shake and would mute it.
+            diver.classList.remove('bump');
+            pulse(diver, 'shake');
+            pulse(karma, 'shake');
+            look('dead', t, 450);
+            fx.burst(op.el, 'purple', 10);
+            bad(diver, 'OUCH');
+          }
+        }
+        if (p >= GONE_AT) {
+          row.gone = true;
+          row.els.forEach((el) => (el.style.visibility = 'hidden'));
+          continue;
+        }
         const y = `translateY(${(-p * 82).toFixed(2)}%)`;
-        row.els.forEach((el) => (el.style.transform = y));
+        row.els.forEach((el) => {
+          if (!el.classList.contains('grabbed') && !el.classList.contains('boom')) el.style.transform = y;
+        });
       }
       if (mood !== 'idle' && t >= moodUntil) look('idle', t, 0);
     },
@@ -126,7 +154,7 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad }) =
     // miss is also a hit, so catching 9 of 14 scored zero.)
     score: () => clamp1000((1000 * (got - hits)) / rows.length),
     hint() {
-      const next = rows.find((r) => !r.done);
+      const next = rows.find((r) => !r.judged && !r.caught);
       return next && next.up !== lane ? next.up : null;
     },
   };
