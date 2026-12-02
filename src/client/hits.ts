@@ -16,7 +16,7 @@ export const HIT_VOICE: Record<string, HitVoice> = {
   copypasta: 'pop', // pasta dropped in the pot
   crosspost: 'swipe', // post delivered
   deepfry: 'sizzle',
-  dodge: 'vote', // an upvote caught
+  dodge: 'swipe', // sliding across the sky; a caught upvote rings like a coin (HIT_GOOD)
   doomscroll: 'swipe', // the feed scrolls
   dumpsterfire: 'water', // the hose
   firstcomment: 'snap', // off the blocks
@@ -59,6 +59,7 @@ export const HIT_VOICE: Record<string, HitVoice> = {
 
 /** Games whose scoring hit sounds different from the tap: the tap's voice is the default. */
 export const HIT_GOOD: Record<string, HitVoice> = {
+  dodge: 'coin', // an upvote picked up mid-air
   cakeday: 'bell', // the snare is the tap; the chime is the candle catching
   tothemoon: 'coin', // the thrusters hiss; a landing pays out
 };

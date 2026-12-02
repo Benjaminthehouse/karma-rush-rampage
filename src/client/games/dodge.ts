@@ -20,11 +20,12 @@ kPppwwwwpPPk
 export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx }) => {
   const FALL = 1250 - level * 90; // ms from the far end of the lane to the player
   const gap = 800 - level * 80;
-  // An upvote is caught the moment it reaches OP while OP is in its lane (p from 0.88), not
-  // only at the one instant it is level with OP; that instant (p = 1) still decides a bomb.
-  const CATCH_FROM = 0.88;
-  // Whatever is not caught keeps flying up past OP and out of the top, then is put away.
-  const GONE_AT = 1.4;
+  // An upvote is caught like a coin: the moment it touches OP while OP is in its lane, judged
+  // from where the two really are on screen. A bomb is still judged only at the one instant
+  // it is level with OP (p = 1), the forgiving way round.
+  // Whatever is not caught flies on past OP and fades out quickly, so nothing seems to pass
+  // through OP.
+  const FADE = 0.15;
   const rows: {
     at: number;
     up: Btn;
@@ -94,6 +95,33 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
   };
   const place = () => (diver.className = `diver at-${lane}`);
   place();
+  // A caught arrow pops up in front of OP: its lane is raised above the diver for a moment.
+  const frontUntil = [0, 0, 0];
+
+  function grab(row: (typeof rows)[number], t: number) {
+    row.caught = true;
+    got++;
+    karma.textContent = String(got - hits);
+    const el = row.els[row.lanesOf.indexOf(row.up)];
+    el.classList.add('grabbed');
+    frontUntil[row.up] = t + 260;
+    pulse(karma, 'bump');
+    look('happy', t, 300);
+    // The coin sound, sparks and +1 come from the arrow itself.
+    good(el.firstElementChild, '+1');
+  }
+
+  function hit(row: (typeof rows)[number], t: number) {
+    hits++;
+    karma.textContent = String(got - hits);
+    row.els[row.lanesOf.indexOf(lane)].classList.add('boom');
+    // Only OP's face and body react: the diver itself never moves except when you press.
+    pulse(op.el, 'shake');
+    pulse(karma, 'shake');
+    look('dead', t, 450);
+    fx.burst(op.el, 'purple', 10);
+    bad(op.el, 'OUCH');
+  }
 
   return {
     press(b) {
@@ -101,6 +129,7 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
       place();
     },
     tick(t) {
+      const opBox = op.el.getBoundingClientRect();
       for (const row of rows) {
         if (row.gone) continue;
         const p = (t - (row.at - FALL)) / FALL;
@@ -109,45 +138,29 @@ export const create: GameFactory = ({ root, rng, level, duration, good, bad, fx 
           row.shown = true;
           row.els.forEach((el) => (el.style.visibility = ''));
         }
-        if (!row.caught && !row.judged && p >= CATCH_FROM && lane === row.up) {
-          // Caught: OP grabs it. The arrow is swallowed into OP, sparkles fly, the counter jumps.
-          row.caught = true;
-          got++;
-          karma.textContent = String(got - hits);
-          const el = row.els[row.lanesOf.indexOf(row.up)];
-          el.classList.add('grabbed');
-          diver.classList.remove('shake');
-          pulse(diver, 'bump');
-          pulse(karma, 'bump');
-          look('happy', t, 380);
-          fx.burst(op.el, 'green', 12);
-          good(diver, '+1');
-        }
-        if (!row.judged && p >= 1) {
-          row.judged = true;
-          if (!row.caught && row.downs.includes(lane)) {
-            hits++;
-            karma.textContent = String(got - hits);
-            row.els[row.lanesOf.indexOf(lane)].classList.add('boom');
-            // A leftover .bump from an earlier catch outranks .shake and would mute it.
-            diver.classList.remove('bump');
-            pulse(diver, 'shake');
-            pulse(karma, 'shake');
-            look('dead', t, 450);
-            fx.burst(op.el, 'purple', 10);
-            bad(diver, 'OUCH');
-          }
-        }
-        if (p >= GONE_AT) {
+        if (p >= 1 + FADE) {
           row.gone = true;
           row.els.forEach((el) => (el.style.visibility = 'hidden'));
           continue;
         }
         const y = `translateY(${(-p * 82).toFixed(2)}%)`;
+        const fade = p > 1 ? String(Math.max(0, 1 - (p - 1) / FADE)) : '';
         row.els.forEach((el) => {
-          if (!el.classList.contains('grabbed') && !el.classList.contains('boom')) el.style.transform = y;
+          if (el.classList.contains('grabbed') || el.classList.contains('boom')) return;
+          el.style.transform = y;
+          el.style.opacity = fade;
         });
+        // Touching OP in its lane catches the upvote at once.
+        if (!row.caught && !row.judged && lane === row.up && p >= 0.4) {
+          const art = row.els[row.lanesOf.indexOf(row.up)].firstElementChild;
+          if (art && art.getBoundingClientRect().top <= opBox.bottom - opBox.height * 0.15) grab(row, t);
+        }
+        if (!row.judged && p >= 1) {
+          row.judged = true;
+          if (!row.caught && row.downs.includes(lane)) hit(row, t);
+        }
       }
+      lanes.forEach((l, i) => l.classList.toggle('front', t < frontUntil[i]));
       if (mood !== 'idle' && t >= moodUntil) look('idle', t, 0);
     },
     // A downvote cancels one upvote. (A flat -150 was worth two arrows at level 4, where every
