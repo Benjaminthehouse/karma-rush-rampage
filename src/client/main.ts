@@ -74,7 +74,7 @@ function setPads(labels: [string, string, string], actions?: ((() => void) | nul
 
 const held = [false, false, false];
 /** Shown on the menu so a tester can tell which build they are looking at. */
-const BUILD = 103;
+const BUILD = 104;
 let dayLine = '';
 /** The menu's status line, with the audio state so "no sound" can be told apart by cause. */
 function paintStatus() {
@@ -235,6 +235,24 @@ document.addEventListener('keyup', (e) => {
   // Several keys map to one pad; only release when none of them is still down.
   if (b !== undefined) release(b);
 });
+
+// On a computer the game opens inside Reddit's page, which keeps the keyboard until the game
+// is clicked, so A, S and D did nothing at first. The game asks for the keyboard as soon as it
+// is up, and again whenever the mouse comes over it.
+document.body.tabIndex = -1;
+function takeKeys() {
+  if (document.hasFocus()) return;
+  try {
+    window.focus();
+  } catch {
+    // A browser may refuse; a click on the game still gives it the keyboard.
+  }
+  document.body.focus({ preventScroll: true });
+}
+takeKeys();
+window.addEventListener('load', takeKeys);
+document.addEventListener('pointerover', takeKeys, { passive: true });
+document.addEventListener('pointermove', takeKeys, { passive: true });
 
 function show(next: Screen) {
   screen = next;

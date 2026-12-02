@@ -645,3 +645,6 @@ body.fx-low #cardbg b { animation: none; opacity: 0; }
 @keyframes party-ready { 50% { transform: translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { .ui .party-list .ready { animation: none; } }
 @media (max-height: 620px) { .ui .party-list { font-size: 1.4rem; gap: 0.4rem; } .ui .party-list li, .ui .party-list li.open { min-height: 2.8rem; } .ui .party-list .av { font-size: 2rem; } }
+
+/* The game takes focus to get the keyboard: no outline for that. */
+body:focus { outline: none; }
