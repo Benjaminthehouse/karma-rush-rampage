@@ -2,7 +2,8 @@ import './chartcrime.css';
 import { actor, COLOR, clamp1000, defineSprite, h, pick, pulse, shuffled, sprite, type Btn, type GameFactory } from './common';
 
 const TITLES = ['Users (trust us)', 'Growth, probably', 'Speed vs competitors', 'Vibes per second', 'Benchmarks we chose', 'Totally fair comparison'];
-const UNITS = ['k', 'x', '%', 'ms', ''];
+// No time units: "67ms" invites the thought that smaller is better, which the rule never means.
+const UNITS = ['k', 'x', '%', ''];
 
 // The presenter's pointer stick and the sweat that gives them away.
 defineSprite('chartcrime-pointer', `
@@ -42,12 +43,21 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
   let right = 0;
   let wrong = 0;
   let lockedUntil = 0;
+  // The presenter's face settles back this long after each reaction.
+  let calmAt = 0;
+  // The chart is a post on a sub that collects chart crimes: every bust earns it upvotes.
+  let karma = 100 + Math.floor(rng() * 400);
 
   // The scene: a boardroom. A sweaty presenter points a stick at a flip chart whose bars
   // were drawn by marketing; you slam the column with the truly biggest number.
   const wrap = h('div', 'g-chartcrime scene-office');
   const board = h('div', 'board');
   const sheet = h('div', 'sheet');
+  const post = h('div', 'post');
+  const votes = h('span', 'votes');
+  const count = h('b');
+  votes.append(sprite('up', { tone: 'green', px: 0.1 }, 'up'), count);
+  post.append(h('span', 'by', 'r/chartcrimes · u/marketing'), votes);
   const title = h('div', 'title');
   const chart = h('div', 'chart');
   const bars = [0, 1, 2].map((i) => {
@@ -58,7 +68,7 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
     chart.append(col);
     return { col, num, bar };
   });
-  sheet.append(title, chart);
+  sheet.append(post, title, chart);
   board.append(sheet, h('i', 'legs'));
 
   const floor = h('div', 'floor');
@@ -80,6 +90,7 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
       b.bar.style.height = `${c.heights[i] * 100}%`;
     });
     pulse(chart, 'pop-in');
+    count.textContent = String(karma);
     note.textContent = `${right} crime${right === 1 ? '' : 's'} solved`;
   }
   show();
@@ -92,7 +103,11 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
       pulse(bars[b].col, 'slam');
       if (b === c.win) {
         right++;
+        // Caught out: a jolt, then back to a nervous smile; after five busts the smile is gone.
         dev.mood('shock');
+        calmAt = t + 300;
+        karma += 20 + Math.floor(rng() * 60);
+        pulse(votes, 'bump');
         pulse(sweat, 'drip');
         pulse(presenter, 'shake');
         // The word floats from the title, never over the numbers of the next chart.
@@ -102,7 +117,9 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
       } else {
         wrong++;
         lockedUntil = t + 450;
-        dev.mood('wink');
+        // You fell for it: the presenter puts on the shades.
+        dev.mood('cool');
+        calmAt = t + 450;
         pulse(pointer, 'bump');
         bad(bars[b].col);
         fx.pop(title, 'FOOLED', 'red');
@@ -111,7 +128,12 @@ export const create: GameFactory = ({ root, rng, level, good, bad, fx }) => {
       idx++;
       show();
     },
-    tick() {},
+    tick(t) {
+      if (calmAt && t >= calmAt) {
+        calmAt = 0;
+        dev.mood(right >= 5 ? 'sad' : 'happy');
+      }
+    },
     score: () => clamp1000((1000 * (right - wrong)) / par),
     hint: (t) => (t >= lockedUntil ? charts[idx % charts.length].win : null),
   };

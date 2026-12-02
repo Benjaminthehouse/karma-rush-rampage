@@ -2,11 +2,11 @@
 .g-chartcrime { justify-content: space-between !important; gap: 0 !important; padding: 0.5em 0.6em 0.3em !important; color: #0b1020; }
 
 .g-chartcrime .board { flex: 1 1 auto; min-height: 0; width: min(100%, 19em); display: flex; flex-direction: column; align-items: center; }
-.g-chartcrime .sheet { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; gap: 0.3em; padding: 0.4em 0.6em 0.5em; background: #fff; box-shadow: 0 0 0 0.22em #0b1020, 0.35em 0.4em 0 0.22em #0b102055, inset 0 0.9em 0 0 #e6e9f5; }
+.g-chartcrime .sheet { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; gap: 0.3em; padding: 0.4em 0.6em 1.3em; background: #fff; box-shadow: 0 0 0 0.22em #0b1020, 0.35em 0.4em 0 0.22em #0b102055; }
 .g-chartcrime .title { flex: none; text-align: center; font-size: 1.05em; line-height: 1; white-space: nowrap; }
-.g-chartcrime .chart { flex: 1 1 auto; min-height: 7em; max-height: 12em; display: flex; gap: 0.5em; align-items: stretch; padding: 0 0.3em; box-shadow: inset 0.16em -0.16em 0 0 #0b1020; }
+.g-chartcrime .chart { flex: 1 1 auto; min-height: 7em; display: flex; gap: 0.5em; align-items: stretch; padding: 0 0.3em; box-shadow: inset 0.16em -0.16em 0 0 #0b1020; }
 .g-chartcrime .col { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 0.15em; transform-origin: 50% 100%; }
-.g-chartcrime .col b { font-weight: inherit; font-size: 1.6em; line-height: 1; white-space: nowrap; }
+.g-chartcrime .col b { font-weight: inherit; font-size: 2.1em; line-height: 1; white-space: nowrap; }
 .g-chartcrime .bar { display: block; width: 80%; min-height: 0.3em; background: var(--c); box-shadow: 0 0 0 0.16em #0b1020, inset 0.3em 0 0 0 #ffffff55; }
 .g-chartcrime .col.slam { animation: g-chartcrime-slam 0.16s ease-out; }
 @keyframes g-chartcrime-slam { 40% { transform: scale(1.12, 0.86); } }
@@ -23,3 +23,8 @@
 .g-chartcrime .sweat.drip { animation: g-chartcrime-drip 0.4s ease-in; }
 @keyframes g-chartcrime-drip { to { transform: translateY(1.2em); opacity: 0; } }
 .g-chartcrime .note { flex: none; margin-bottom: 0.3em; background: #0b1020; color: var(--gold); font-size: 0.85em; padding: 0 0.5em; }
+
+/* The sheet is a post: who posted it on the left, its climbing upvotes on the right. */
+.g-chartcrime .post { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 0.5em; margin: -0.4em -0.6em 0.1em; padding: 0.3em 0.6em; background: #e6e9f5; color: #4a5070; font-size: 0.8em; line-height: 1; white-space: nowrap; box-shadow: inset 0 -0.14em 0 #c4cbe4; }
+.g-chartcrime .votes { display: flex; align-items: center; gap: 0.3em; color: #0b1020; }
+.g-chartcrime .votes b { font-weight: inherit; font-size: 1.15em; }
