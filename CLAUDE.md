@@ -1,7 +1,8 @@
 # Karma Rush Rampage: notes for whoever works on this next
 
 A Devvit Web daily game for Reddit's "Game of the Day" hackathon (deadline 8 December
-2026, 6pm PT). 52 three-button mini-games; five a day. `README.md` covers running it,
+2026, 6pm PT). 52 three-button mini-games, 51 in play (Hold The Canvas is shelved:
+`SHELVED` in `src/shared/schedule.ts`); five a day. `README.md` covers running it,
 `GAME_GUIDE.md` covers writing a mini-game, `art/BRIEF.md` covers commissioning art.
 
 ## Standing rules
