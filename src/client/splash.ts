@@ -8,14 +8,14 @@ import { track } from './track';
 
 const $ = (id: string) => document.getElementById(id)!;
 
+/** The board always shows this many places, so a quiet day reads as places to take. */
+const PLACES = 5;
+
 function board(init: InitResponse) {
   const list = $('s-board');
   list.replaceChildren();
-  if (!init.leaderboard.length) {
-    list.append(h('li', 'empty', 'Nobody has played yet. Set the score to beat!'));
-    return;
-  }
-  init.leaderboard.slice(0, 5).forEach((e) => {
+  const top = init.leaderboard.slice(0, PLACES);
+  top.forEach((e) => {
     const li = h('li', e.name === init.username ? 'you' : '');
     const bar = h('i');
     bar.style.width = `${Math.max(2, (e.score / MAX_TOTAL) * 100)}%`;
@@ -24,6 +24,15 @@ function board(init: InitResponse) {
     li.append(bar, who, h('span', 'pts', fmt(e.score)));
     list.append(li);
   });
+  // The places nobody has taken yet: the first one calls for a player, the rest wait.
+  for (let i = top.length; i < PLACES; i++) {
+    const next = i === top.length;
+    const li = h('li', next ? 'open next' : 'open');
+    const who = h('span', 'who', `${i + 1}. ${next ? (top.length ? 'Your place?' : 'Be #1 today!') : '—'}`);
+    who.prepend(h('span', 'av'));
+    li.append(h('i'), who, h('span', 'pts', '—'));
+    list.append(li);
+  }
 }
 
 function render(init: InitResponse) {

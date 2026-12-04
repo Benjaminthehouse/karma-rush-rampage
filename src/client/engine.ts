@@ -300,7 +300,7 @@ export function runMatch(o: {
     const legend = h('div', 'legend');
     meta.labels.forEach((l, i) => {
       const chip = h('span', `c-${COLOR[i]}`, l);
-      chip.prepend(h('kbd', '', 'ASD'[i]));
+      chip.prepend(h('kbd', ['k-left', 'k-down', 'k-right'][i]));
       legend.append(chip);
     });
     readyEl = o.gate

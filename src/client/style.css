@@ -648,3 +648,27 @@ body.fx-low #cardbg b { animation: none; opacity: 0; }
 
 /* The game takes focus to get the keyboard: no outline for that. */
 body:focus { outline: none; }
+
+/* Key hints are the arrow keys, drawn as pixel arrows (A, S and D still work too). */
+#pads .pad kbd[class^='k-'], .ui .legend kbd[class^='k-'] { background: #071022cc center / 0.62rem 0.62rem no-repeat; image-rendering: pixelated; }
+#pads .pad kbd[class^='k-'] { width: 1.6rem; height: 1.45rem; min-width: 0; padding: 0; }
+.ui .legend kbd[class^='k-'] { width: 1.25em; height: 1.1em; padding: 0; vertical-align: -0.12em; background-size: 0.62em 0.62em; }
+kbd.k-left { background-image: url('./art/key-left.png') !important; }
+kbd.k-down { background-image: url('./art/key-down.png') !important; }
+kbd.k-right { background-image: url('./art/key-right.png') !important; }
+
+/* ---------- the post's leaderboard ----------
+   Its own dark panel, so the heading never sits on the scenery, and always five places at the
+   size of the end-of-game board. Places nobody has taken are dim; the next one calls in gold. */
+.splash .ui .splash-right { align-self: center; gap: 0.5rem; padding: 0.7rem 0.8rem 0.8rem; background: #0b1020e6;
+  box-shadow: 0 -3px 0 0 var(--line), 0 3px 0 0 var(--line), -3px 0 0 0 var(--line), 3px 0 0 0 var(--line), 0.4rem 0.5rem 0 0 #0006; }
+.splash .ui .splash-right h3 { color: var(--gold); font-size: 0.95rem; text-align: center; }
+.ui .standings li.open { color: var(--dim); font-weight: 400; }
+.ui .standings li.open.next { color: var(--gold); font-weight: 700; }
+.ui .standings li.open .av { background: #1a2140; }
+/* On a phone the post is short: the top three. */
+@media (max-width: 560px) {
+  .splash .standings li:nth-child(n + 4) { display: none; }
+}
+/* No empty line under the board until there is news to show. */
+.splash .ui .feed:empty { display: none; }
