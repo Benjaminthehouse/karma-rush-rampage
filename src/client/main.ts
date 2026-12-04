@@ -74,7 +74,7 @@ function setPads(labels: [string, string, string], actions?: ((() => void) | nul
 
 const held = [false, false, false];
 /** Shown on the menu so a tester can tell which build they are looking at. */
-const BUILD = 105;
+const BUILD = 106;
 let dayLine = '';
 /** The menu's status line, with the audio state so "no sound" can be told apart by cause. */
 function paintStatus() {
@@ -866,15 +866,26 @@ async function joinParty(state: PartyState) {
 
 // ------------------------------------------------------------------- boot
 
+/** Test links (?menu, ?games, ?autoplay) always open on the menu. */
+const devOpen = ['menu', 'games', 'autoplay'].some((k) => params.has(k));
 menu();
+// Until the day is known the menu stays out of sight, so a player going straight into today's
+// Rush never sees it flash up and vanish (it shows anyway if the server takes over 2 s).
+const booted = () => document.body.classList.remove('booting');
+if (!devOpen) {
+  document.body.classList.add('booting');
+  window.setTimeout(booted, 2000);
+}
 api.init().then(
   (res) => {
     init = res;
     skew = res.now - Date.now();
     track.ready();
+    booted();
     if (screen !== 'menu') return;
-    // Already played today: open on the result card, with its next steps, not the menu.
-    if (res.myRun && !params.has('menu')) daily();
+    // From the post, PLAY means play: today's Rush, not played yet, starts at once (the red pad
+    // is BACK during the countdown). Played already, or an older day: the menu.
+    if (!devOpen && res.isToday && !res.myRun) daily();
     else menu();
   },
   (err) => {
@@ -883,6 +894,7 @@ api.init().then(
     offline = true;
     track.disable();
     init = offlineInit();
+    booted();
     if (screen === 'menu') menu();
     toast('Demo mode: nothing is saved.');
   }

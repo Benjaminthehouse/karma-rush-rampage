@@ -672,3 +672,6 @@ kbd.k-right { background-image: url('./art/key-right.png') !important; }
 }
 /* No empty line under the board until there is news to show. */
 .splash .ui .feed:empty { display: none; }
+
+/* While the game learns which day it is, the menu stays hidden (see boot in main.ts). */
+body.booting #menu, body.booting #pads .pad span, body.booting #pads .pad kbd { visibility: hidden; }
