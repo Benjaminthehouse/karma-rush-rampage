@@ -17,3 +17,13 @@ export function disconnectRealtime(channel: string) {
 export function requestExpandedMode(_e: MouseEvent, entry: string) {
   location.href = `${entry}.html${location.search}`;
 }
+
+/** On Reddit this leaves the game for another Reddit page; the mock and the demo open it in a new tab. */
+export function navigateTo(url: string | { url: string }): void {
+  const to = typeof url === 'string' ? url : url.url;
+  try {
+    window.open(to, '_blank', 'noopener');
+  } catch {
+    // A blocked pop-up is fine: nothing else depends on it.
+  }
+}

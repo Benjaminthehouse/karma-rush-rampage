@@ -1,4 +1,4 @@
-import { connectRealtime, context } from '@devvit/web/client';
+import { connectRealtime, context, navigateTo } from '@devvit/web/client';
 import {
   partyChannel,
   type InitResponse,
@@ -74,7 +74,7 @@ function setPads(labels: [string, string, string], actions?: ((() => void) | nul
 
 const held = [false, false, false];
 /** Shown on the menu so a tester can tell which build they are looking at. */
-const BUILD = 106;
+const BUILD = 107;
 let dayLine = '';
 /** The menu's status line, with the audio state so "no sound" can be told apart by cause. */
 function paintStatus() {
@@ -670,6 +670,14 @@ for (const key of ['share', 'flair', 'join'] as const) {
       const res = await api[key]();
       socialDone[key] = res.ok;
       if (res.ok) track.did(`result_${key}`);
+      // Reddit does not yet let an unpublished app join a community for a player, so a refused
+      // join opens the community page instead, where Reddit's own Join button works.
+      if (key === 'join' && !res.ok && init?.subreddit) {
+        toast(`Opening r/${init.subreddit}: tap Join there`);
+        navigateTo(`https://www.reddit.com/r/${init.subreddit}/`);
+        paintSocial(true);
+        return;
+      }
       toast(res.message);
       if (res.ok) {
         sfx.named('coin');
